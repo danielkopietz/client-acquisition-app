@@ -437,7 +437,10 @@ async function apiRequest(path, options = {}) {
       } catch {
         err = { details: responseText };
       }
-      const detail = err.error || err.message || err.details || `API Fehler ${res.status}`;
+      const nestedDetail = typeof err.details === "string"
+        ? err.details
+        : err.details?.message || err.details?.error || err.direct_error?.message || "";
+      const detail = err.error || err.message || nestedDetail || `API Fehler ${res.status}`;
       const stage = err.stage ? ` [${err.stage}]` : "";
       throw new Error(`${detail}${stage}`);
     }
@@ -2104,34 +2107,98 @@ function renderK1PersonalizationPanel(lead) {
 
 let k1SelectedCsvFile = null;
 
+function countK1CsvDelimiter(line, delimiter) {
+  let count = 0;
+  let inQuotes = false;
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+    if (char === '"') {
+      if (inQuotes && line[index + 1] === '"') {
+        index++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === delimiter && !inQuotes) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function inspectK1CsvText(text) {
+  const input = String(text || "").replace(/^\uFEFF/, "");
+  const firstLine = input.split(/\r?\n/).find(line => line.trim()) || "";
+  const delimiterLabels = {
+    ",": "Komma",
+    ";": "Semikolon",
+    "\t": "Tabulator",
+    "|": "Pipe"
+  };
+  const delimiter = [",", ";", "\t", "|"]
+    .map(value => ({ value, count: countK1CsvDelimiter(firstLine, value) }))
+    .sort((left, right) => right.count - left.count)[0];
+  const detectedDelimiter = delimiter?.count > 0 ? delimiter.value : ",";
+  const rowCount = Math.max(0, input.split(/\r?\n/).filter(line => line.trim()).length - 1);
+
+  return {
+    delimiter: detectedDelimiter,
+    delimiterLabel: delimiterLabels[detectedDelimiter] || detectedDelimiter,
+    rowCount,
+    columnCount: Math.max(1, (delimiter?.count || 0) + 1)
+  };
+}
+
+function validateK1CsvFile(file) {
+  if (!file) return "Bitte zuerst eine CSV-Datei auswählen.";
+  if (!/\.csv$/i.test(file.name || "")) return "Bitte eine Datei mit der Endung .csv auswählen.";
+  if (Number(file.size || 0) === 0) return "Die ausgewählte CSV-Datei ist leer.";
+  if (Number(file.size || 0) > 10 * 1024 * 1024) return "Die CSV-Datei darf maximal 10 MB groß sein.";
+  return "";
+}
+
 async function importK1CsvContacts() {
   if (!isKopietzCompany()) return;
   const file = k1SelectedCsvFile || document.getElementById("k1CsvFileInput")?.files?.[0];
   const statusEl = document.getElementById("k1UploadStatus");
   const button = document.getElementById("k1ImportCsvBtn");
-  if (!file) {
-    showToast("Bitte zuerst eine CSV-Datei auswählen.", "error");
+  const validationError = validateK1CsvFile(file);
+  if (validationError) {
+    if (statusEl) statusEl.textContent = validationError;
+    showToast(validationError, "error");
     return;
   }
   if (button) button.disabled = true;
   if (statusEl) statusEl.textContent = "Datei wird gelesen und importiert...";
   try {
     const csv = await file.text();
+    const inspection = inspectK1CsvText(csv);
+    if (!inspection.rowCount) {
+      throw new Error("Die CSV enthält keine Datenzeilen.");
+    }
     const listName = (document.getElementById("k1ImportListNameInput")?.value || file.name || "HubSpot CSV Import").trim();
     const result = await apiRequest("/contacts/import", {
       method: "POST",
       body: JSON.stringify({
         filename: file.name,
         list_name: listName,
-        csv
+        csv,
+        client_detected_delimiter: inspection.delimiter,
+        client_row_count: inspection.rowCount
       })
     });
     const inserted = Number(result.inserted || 0);
     const updated = Number(result.updated || 0);
     const valid = Number(result.valid_contacts || result.valid_count || 0);
-    if (statusEl) statusEl.textContent = `Import abgeschlossen: ${inserted} neu, ${updated} aktualisiert, ${valid} gültig.`;
-    showToast("CSV-Kontakte wurden importiert.", "success");
-    addActivity("CSV importiert", `${inserted} neue und ${updated} aktualisierte Kontakte für ${listName}.`);
+    const skipped = Number(result.skipped_count || 0);
+    const skippedText = skipped ? `, ${skipped} übersprungen` : "";
+    if (statusEl) {
+      statusEl.textContent = `Import abgeschlossen: ${inserted} neu, ${updated} aktualisiert, ${valid} gültig${skippedText}.`;
+    }
+    showToast(`${valid} CSV-Datensätze wurden verarbeitet.`, "success");
+    addActivity(
+      "CSV importiert",
+      `${inserted} neue, ${updated} aktualisierte und ${skipped} übersprungene Datensätze für ${listName}.`
+    );
     await Promise.all([loadStats(), loadLeads()]);
   } catch (error) {
     if (statusEl) statusEl.textContent = `Import fehlgeschlagen: ${error.message}`;
@@ -4013,16 +4080,41 @@ function bindEvents() {
   document.getElementById("k1StartCampaignBtn")?.addEventListener("click", startSelectedAnalysis);
   document.getElementById("clearSelectedAnalysisBtn")?.addEventListener("click", () => { selectedAnalysisLeadIds = []; renderLeadTable(); renderK1CampaignCockpit(); });
   document.getElementById("k1ChooseCsvBtn")?.addEventListener("click", () => document.getElementById("k1CsvFileInput")?.click());
-  document.getElementById("k1CsvFileInput")?.addEventListener("change", event => {
+  document.getElementById("k1CsvFileInput")?.addEventListener("change", async event => {
     k1SelectedCsvFile = event.target.files?.[0] || null;
     const nameEl = document.getElementById("k1UploadFileName");
     const metaEl = document.getElementById("k1UploadMeta");
     const statusEl = document.getElementById("k1UploadStatus");
     const importBtn = document.getElementById("k1ImportCsvBtn");
     if (nameEl) nameEl.textContent = k1SelectedCsvFile ? k1SelectedCsvFile.name : "CSV-Datei auswählen";
-    if (metaEl) metaEl.textContent = k1SelectedCsvFile ? `${Math.round(k1SelectedCsvFile.size / 1024)} KB bereit zum Import.` : "Unterstützt HubSpot-Export mit Kontakten, Firmen, Website, Branche und Status.";
-    if (statusEl) statusEl.textContent = k1SelectedCsvFile ? "Bereit zum Import." : "Noch keine Datei ausgewählt.";
-    if (importBtn) importBtn.disabled = !k1SelectedCsvFile;
+    const validationError = validateK1CsvFile(k1SelectedCsvFile);
+
+    if (!k1SelectedCsvFile) {
+      if (metaEl) metaEl.textContent = "Unterstützt Komma-, Semikolon- und Tabulator-CSV mit Firmen oder Kontakten.";
+      if (statusEl) statusEl.textContent = "Noch keine Datei ausgewählt.";
+      if (importBtn) importBtn.disabled = true;
+      return;
+    }
+
+    if (validationError) {
+      if (metaEl) metaEl.textContent = `${Math.round(k1SelectedCsvFile.size / 1024)} KB`;
+      if (statusEl) statusEl.textContent = validationError;
+      if (importBtn) importBtn.disabled = true;
+      showToast(validationError, "error");
+      return;
+    }
+
+    try {
+      const inspection = inspectK1CsvText(await k1SelectedCsvFile.text());
+      if (metaEl) {
+        metaEl.textContent = `${Math.round(k1SelectedCsvFile.size / 1024)} KB · ${inspection.rowCount} Datensätze · ${inspection.columnCount} Spalten · ${inspection.delimiterLabel}-CSV`;
+      }
+      if (statusEl) statusEl.textContent = inspection.rowCount ? "Bereit zum Import." : "Die CSV enthält keine Datenzeilen.";
+      if (importBtn) importBtn.disabled = inspection.rowCount === 0;
+    } catch (error) {
+      if (statusEl) statusEl.textContent = `Datei konnte nicht gelesen werden: ${error.message}`;
+      if (importBtn) importBtn.disabled = true;
+    }
   });
   document.getElementById("k1ImportCsvBtn")?.addEventListener("click", importK1CsvContacts);
 
