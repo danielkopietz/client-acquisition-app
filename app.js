@@ -894,6 +894,38 @@ async function resendCompany3Email(leadId) {
 // RC360 / COMPANY 6 – DIALFIRE CALL VORBEREITEN
 // ─────────────────────────────────────────────────────────────
 function syncDialfireCallButton(lead) {
+  // RC360 nutzt ab jetzt den manuellen CSV-Import in Dialfire. Der bisherige
+  // Direktanruf-Button wird deshalb nicht mehr angeboten.
+  document.getElementById("dialfireCallBtn")?.remove();
+
+  let recordingLink = document.getElementById("dialfireRecordingLink");
+  if (!isRC360Company()) {
+    recordingLink?.remove();
+    return;
+  }
+
+  const recordingUrl = String(lead?.dialfire_recording_url || "").trim();
+  const actionContainer = document.getElementById("saveCallApprovalBtn")?.parentElement;
+  if (!recordingUrl || !actionContainer) {
+    recordingLink?.remove();
+    return;
+  }
+
+  if (!recordingLink) {
+    recordingLink = document.createElement("a");
+    recordingLink.id = "dialfireRecordingLink";
+    recordingLink.className = "btn btn-ghost";
+    recordingLink.style.cssText = "padding:9px 14px;font-size:13px;border:1px solid var(--border);";
+    recordingLink.target = "_blank";
+    recordingLink.rel = "noopener noreferrer";
+    recordingLink.textContent = "Aufzeichnung öffnen";
+    actionContainer.appendChild(recordingLink);
+  }
+  recordingLink.href = recordingUrl;
+}
+
+// Nur als rückwärtskompatibler Codepfad im Stand belassen; die UI ruft ihn nicht mehr auf.
+function legacySyncDialfireCallButton(lead) {
   let button = document.getElementById("dialfireCallBtn");
   let recordingLink = document.getElementById("dialfireRecordingLink");
 
@@ -3195,8 +3227,186 @@ async function dropLeadToPipeline(event, status) {
   }
 }
 
+const RC360_DIALFIRE_EXPORT_OPTIONS = Object.freeze([
+  ["all", "Gesamte aktive Pipeline"],
+  ["analyzed", "Analysiert"],
+  ["email_sent", "Mail gesendet"],
+  ["email_opened", "Mail geöffnet"],
+  ["bounced", "Bounce"],
+  ["video_opened", "Video geöffnet"],
+  ["meeting", "Termin"],
+  ["won", "Gewonnen"],
+  ["existing_customer", "Bereits Kunde"],
+  ["no_interest", "Kein Interesse"],
+  ["lost", "Verloren"]
+]);
+
+function ensureRC360DialfireExportStyles() {
+  if (document.getElementById("rc360DialfireExportStyles")) return;
+  const style = document.createElement("style");
+  style.id = "rc360DialfireExportStyles";
+  style.textContent = `
+    .rc360-dialfire-export {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin: 0 0 16px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--surface, #fff);
+    }
+    .rc360-dialfire-export-copy strong { display: block; margin-bottom: 3px; }
+    .rc360-dialfire-export-copy span { color: var(--muted); font-size: 12px; }
+    .rc360-dialfire-export-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .rc360-dialfire-export select {
+      min-height: 40px;
+      padding: 0 34px 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface, #fff);
+      color: var(--text);
+      font: inherit;
+    }
+    .rc360-dialfire-export label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text-2, var(--text));
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    @media (max-width: 720px) {
+      .rc360-dialfire-export-actions,
+      .rc360-dialfire-export select,
+      .rc360-dialfire-export .btn { width: 100%; }
+      .rc360-dialfire-export label { justify-content: flex-start; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function ensureRC360DialfireExportControls() {
+  const board = document.getElementById("pipelineBoard");
+  const existing = document.getElementById("rc360DialfireExport");
+
+  if (!isRC360Company()) {
+    existing?.remove();
+    return;
+  }
+  if (!board || existing) return;
+
+  ensureRC360DialfireExportStyles();
+  const controls = document.createElement("div");
+  controls.id = "rc360DialfireExport";
+  controls.className = "rc360-dialfire-export";
+  controls.innerHTML = `
+    <div class="rc360-dialfire-export-copy">
+      <strong>Dialfire CSV-Export</strong>
+      <span>Pipeline- und Engagementdaten im direkt importierbaren Dialfire-Format.</span>
+    </div>
+    <div class="rc360-dialfire-export-actions">
+      <select id="rc360DialfireExportStatus" aria-label="Pipeline-Status für den Dialfire-Export">
+        ${RC360_DIALFIRE_EXPORT_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
+      </select>
+      <label title="Kontakte ohne valide Rufnummer werden nicht in die Dialfire-Datei aufgenommen.">
+        <input id="rc360DialfireOnlyDialable" type="checkbox" checked />
+        Nur mit Telefonnummer
+      </label>
+      <button id="rc360DialfireExportBtn" type="button" class="btn btn-primary">CSV exportieren</button>
+    </div>
+  `;
+  board.parentElement?.insertBefore(controls, board);
+  document.getElementById("rc360DialfireExportBtn")?.addEventListener("click", downloadRC360DialfireCsv);
+}
+
+async function downloadRC360DialfireCsv() {
+  if (!isRC360Company()) {
+    showToast("Der Dialfire-Export ist ausschließlich für RC360 verfügbar.", "error");
+    return;
+  }
+
+  const button = document.getElementById("rc360DialfireExportBtn");
+  const status = document.getElementById("rc360DialfireExportStatus")?.value || "all";
+  const onlyDialable = document.getElementById("rc360DialfireOnlyDialable")?.checked !== false;
+  const originalText = button?.textContent || "CSV exportieren";
+
+  try {
+    if (button) {
+      button.disabled = true;
+      button.textContent = "CSV wird erstellt …";
+    }
+
+    accessToken = await auth0Client.getTokenSilently();
+    const query = new URLSearchParams({
+      pipeline_status: status,
+      only_dialable: String(onlyDialable)
+    });
+    const response = await fetch(`${CONFIG.API_BASE}/leads/export/dialfire.csv?${query.toString()}`, {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${accessToken}`,
+        "Accept": "text/csv"
+      },
+      cache: "no-store"
+    });
+
+    if (response.status === 401) {
+      await auth0Client.loginWithRedirect();
+      return;
+    }
+    if (!response.ok) {
+      const responseText = await response.text();
+      let message = `Export fehlgeschlagen (${response.status}).`;
+      try {
+        const payload = responseText ? JSON.parse(responseText) : {};
+        message = payload.message || payload.error || message;
+      } catch (_) {
+        if (responseText) message = responseText;
+      }
+      throw new Error(message);
+    }
+
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `rc360-dialfire-${Date.now()}.csv`;
+    const exportedRows = Number(response.headers.get("X-Exported-Rows") || 0);
+    const skippedPhones = Number(response.headers.get("X-Skipped-Invalid-Phones") || 0);
+    const blob = await response.blob();
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = downloadUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+
+    const skippedText = skippedPhones ? ` ${skippedPhones} Kontakt(e) ohne gültige Telefonnummer wurden ausgelassen.` : "";
+    showToast(`${exportedRows} Kontakt(e) für Dialfire exportiert.${skippedText}`, "success");
+  } catch (error) {
+    console.error("Dialfire CSV-Export:", error);
+    showToast(error.message || "Dialfire-CSV konnte nicht erstellt werden.", "error");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  }
+}
+
 function renderPipeline() {
   const board = document.getElementById("pipelineBoard");
+  if (!board) return;
+  ensureRC360DialfireExportControls();
   const usesSalesCrm = usesSharedSalesCrm();
   const columns = usesSalesCrm
     ? ["analyzed", "email_sent", "email_opened", "bounced", "video_opened", "meeting", "won", "existing_customer", "no_interest", "lost"]
