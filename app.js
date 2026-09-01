@@ -264,6 +264,21 @@ function getLeadVideoUrl(lead) {
   return lead.pitchlane_video_url || lead.video_url || null;
 }
 
+async function copyCompany2PitchlaneLink(videoUrl) {
+  if (!isBrand4SocialCompany() || !videoUrl) return;
+
+  try {
+    await navigator.clipboard.writeText(videoUrl);
+    showToast("Pitchlane-Link wurde kopiert.", "success");
+  } catch (_) {
+    const linkField = document.getElementById("company2PitchlaneLink");
+    if (!linkField) return;
+    linkField.focus();
+    linkField.select();
+    showToast("Link ist markiert und kann kopiert werden.");
+  }
+}
+
 function isVideoProcessing(lead) {
   if (!lead) return false;
 
@@ -4012,6 +4027,28 @@ function renderDrawer(leadId) {
           allowfullscreen
         ></iframe>
       </div>
+      ${isBrand4SocialCompany() ? `
+        <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:7px;">Pitchlane-Link zum versendeten Video</div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input
+              id="company2PitchlaneLink"
+              type="text"
+              value="${esc(displayVideoUrl)}"
+              readonly
+              aria-label="Pitchlane-Link zum versendeten Video"
+              style="min-width:0;flex:1;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);"
+              onclick="this.select()"
+            />
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              onclick="copyCompany2PitchlaneLink(document.getElementById('company2PitchlaneLink')?.value)"
+            >Link kopieren</button>
+          </div>
+          <a href="${esc(displayVideoUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:8px;font-size:12px;">Video in Pitchlane öffnen</a>
+        </div>
+      ` : ""}
       ${engagementHtml}
     `;
   } else {
