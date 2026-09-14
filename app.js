@@ -182,8 +182,8 @@ function getLeadDisplayStatus(lead) {
     ).includes(crmStatus)
   ) return crmStatus;
 
-  const outreachStatus = lead.outreach_status || "";
-  const status = lead.status || "";
+  const outreachStatus = String(lead.outreach_status || "").toLowerCase();
+  const status = String(lead.status || "").toLowerCase();
   const outreachPriority = [
     "replied",
     "bounced",
@@ -191,6 +191,10 @@ function getLeadDisplayStatus(lead) {
     "email_clicked",
     "email_opened",
     "email_sent",
+    "manual_override",
+    "paused",
+    "skipped",
+    "completed",
     "sent",
     "active"
   ];
@@ -198,6 +202,113 @@ function getLeadDisplayStatus(lead) {
   if (outreachPriority.includes(outreachStatus)) return outreachStatus;
   if (status === "outreach_active" && outreachStatus) return outreachStatus;
   return status || outreachStatus || "new";
+}
+
+// Company 2 speichert die fachlichen Stati in `status` und `outreach_status`.
+// Der Filter wird daraus dynamisch aufgebaut, damit Workflow- und UI-Werte
+// nicht mehr auseinanderlaufen.
+const B4S_OUTREACH_ALL_FILTER = "__b4s_outreach_all__";
+const B4S_OUTREACH_FILTER_STATUSES = new Set([
+  "outreach_active",
+  "email_sent",
+  "email_opened",
+  "email_clicked",
+  "replied",
+  "bounced",
+  "unsubscribed",
+  "manual_override",
+  "paused",
+  "skipped",
+  "outreach_completed"
+]);
+const B4S_STATUS_FILTER_ORDER = [
+  "new",
+  "hubspot_imported",
+  "ready",
+  "contact_confirmed",
+  "no_email",
+  "processing",
+  "analyzed",
+  "analysed",
+  "enriched",
+  "qualified",
+  "video_requested",
+  "video_ready",
+  "outreach_active",
+  "email_sent",
+  "email_opened",
+  "email_clicked",
+  "replied",
+  "bounced",
+  "unsubscribed",
+  "manual_override",
+  "paused",
+  "skipped",
+  "outreach_completed",
+  "archived"
+];
+
+function getB4SStatusFilterKey(lead) {
+  const displayStatus = String(getLeadDisplayStatus(lead) || "new").toLowerCase();
+  return ["active", "sent", "outreach_active"].includes(displayStatus)
+    ? "outreach_active"
+    : displayStatus;
+}
+
+function isB4SOutreachLead(lead) {
+  const displayStatus = getB4SStatusFilterKey(lead);
+  const status = String(lead?.status || "").toLowerCase();
+  const outreachStatus = String(lead?.outreach_status || "").toLowerCase();
+
+  return B4S_OUTREACH_FILTER_STATUSES.has(displayStatus) ||
+    status === "outreach_active" ||
+    status === "outreach_completed" ||
+    ["active", "sent", "completed"].includes(outreachStatus);
+}
+
+function syncB4SStatusFilter() {
+  if (!isBrand4SocialCompany()) return;
+
+  const select = document.getElementById("statusFilter");
+  if (!select) return;
+
+  const selectedValue = select.value;
+  const counts = new Map();
+  let outreachCount = 0;
+
+  leads.forEach(lead => {
+    const key = getB4SStatusFilterKey(lead);
+    counts.set(key, (counts.get(key) || 0) + 1);
+    if (isB4SOutreachLead(lead)) outreachCount += 1;
+  });
+
+  const statuses = [...counts.keys()].sort((a, b) => {
+    const aIndex = B4S_STATUS_FILTER_ORDER.indexOf(a);
+    const bIndex = B4S_STATUS_FILTER_ORDER.indexOf(b);
+    const safeA = aIndex === -1 ? Number.MAX_SAFE_INTEGER : aIndex;
+    const safeB = bIndex === -1 ? Number.MAX_SAFE_INTEGER : bIndex;
+    return safeA - safeB || formatStatusLabel(a).localeCompare(formatStatusLabel(b), "de");
+  });
+
+  select.replaceChildren();
+
+  const addOption = (value, label) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  };
+
+  addOption("", `Alle Status (${leads.length})`);
+  if (outreachCount > 0) {
+    addOption(B4S_OUTREACH_ALL_FILTER, `Outreach gesamt (${outreachCount})`);
+  }
+  statuses.forEach(status => {
+    addOption(status, `${formatStatusLabel(status)} (${counts.get(status)})`);
+  });
+
+  const selectedStillExists = [...select.options].some(option => option.value === selectedValue);
+  select.value = selectedStillExists ? selectedValue : "";
 }
 
 function getLeadPipelineStatus(lead) {
@@ -1448,6 +1559,7 @@ function applyTenantCopy() {
 function renderAll() {
   ensureArchiveControls();
   renderK1LeadListFilter();
+  syncB4SStatusFilter();
   renderStatsFromLeads();
   renderTopLeads();
   renderLeadTable();
@@ -2516,8 +2628,17 @@ function filterLeads() {
 
     const matchPriority = !priorityVal || l.priority === priorityVal;
     const matchK1List = !k1ListVal || getK1LeadListKey(l) === k1ListVal;
-    const displayStatus = getLeadDisplayStatus(l);
-    const matchStatus = !statusVal || displayStatus === statusVal || l.status === statusVal || l.outreach_status === statusVal;
+    const displayStatus = String(getLeadDisplayStatus(l) || "").toLowerCase();
+    const rawStatus = String(l.status || "").toLowerCase();
+    const rawOutreachStatus = String(l.outreach_status || "").toLowerCase();
+    const matchStatus = isBrand4SocialCompany()
+      ? (
+          !statusVal ||
+          (statusVal === B4S_OUTREACH_ALL_FILTER
+            ? isB4SOutreachLead(l)
+            : getB4SStatusFilterKey(l) === statusVal)
+        )
+      : (!statusVal || displayStatus === statusVal || rawStatus === statusVal || rawOutreachStatus === statusVal);
 
     let matchFilter = true;
     if (isCompany4RecruitingCompany()) {
@@ -2991,6 +3112,8 @@ function formatStatusLabel(value) {
   const map = {
     new: "Neu",
     hubspot_imported: "Bereit",
+    ready: "Bereit",
+    contact_confirmed: "Kontakt bestätigt",
     no_email: "Ohne E-Mail",
     processing: isCompany4RecruitingCompany() ? "In Kampagne" : "In Analyse",
     analyzed: "Analysiert",
@@ -3008,6 +3131,10 @@ function formatStatusLabel(value) {
     replied: "Antwort erhalten",
     bounced: "Bounce",
     unsubscribed: "Abgemeldet",
+    manual_override: "Manuell gestoppt",
+    paused: "Outreach pausiert",
+    skipped: "Outreach übersprungen",
+    completed: "Abgeschlossen",
     video_opened: "Video geöffnet",
     video_started: "Video gestartet",
     video_finished: "Video vollständig angesehen",
@@ -3796,6 +3923,8 @@ function statusBadge(s) {
   const map = {
     new: ["Neu", "badge-new"],
     hubspot_imported: ["Bereit", "badge-new"],
+    ready: ["Bereit", "badge-new"],
+    contact_confirmed: ["Kontakt bestätigt", "badge-new"],
     no_email: ["Ohne E-Mail", "badge-B"],
     processing: [isCompany4RecruitingCompany() ? "In Kampagne" : "In Analyse", "badge-B"],
     analyzed: ["Analysiert", "badge-qualified"],
@@ -3813,6 +3942,9 @@ function statusBadge(s) {
     replied: ["Antwort erhalten", "badge-qualified"],
     bounced: ["Bounce", "badge-B"],
     unsubscribed: ["Abgemeldet", "badge-B"],
+    manual_override: ["Manuell gestoppt", "badge-B"],
+    paused: ["Outreach pausiert", "badge-B"],
+    skipped: ["Outreach übersprungen", "badge-B"],
     video_opened: ["Video geöffnet", "badge-video"],
     video_started: ["Video gestartet", "badge-video"],
     video_finished: ["Video angesehen", "badge-qualified"],
