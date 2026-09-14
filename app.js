@@ -53,10 +53,6 @@ function usesAdvancedManufacturingScan() {
   return isViralityFilmsCompany() || isRC360Company();
 }
 
-function usesImplisenseSerperDiscoveryScan() {
-  return isKopietzCompany() || usesAdvancedManufacturingScan();
-}
-
 function usesSharedSalesCrm() {
   return isKopietzCompany() || isViralityFilmsCompany() || isCompany4RecruitingCompany() || isRC360Company();
 }
@@ -264,21 +260,6 @@ function getLeadVideoUrl(lead) {
   return lead.pitchlane_video_url || lead.video_url || null;
 }
 
-async function copyCompany2PitchlaneLink(videoUrl) {
-  if (!isBrand4SocialCompany() || !videoUrl) return;
-
-  try {
-    await navigator.clipboard.writeText(videoUrl);
-    showToast("Pitchlane-Link wurde kopiert.", "success");
-  } catch (_) {
-    const linkField = document.getElementById("company2PitchlaneLink");
-    if (!linkField) return;
-    linkField.focus();
-    linkField.select();
-    showToast("Link ist markiert und kann kopiert werden.");
-  }
-}
-
 function isVideoProcessing(lead) {
   if (!lead) return false;
 
@@ -331,9 +312,8 @@ let activeQuickFilter = "all";
 let activeArchiveMode = false;
 let selectedAnalysisLeadIds = [];
 let isStartingSelectedAnalysis = false;
+let isArchivingSelectedLeads = false;
 let isSavingCallApproval = false;
-let k1LeadSortKey = "created_at";
-let k1LeadSortDirection = "desc";
 
 // ─────────────────────────────────────────────────────────────
 // AUTH0 INIT
@@ -452,10 +432,7 @@ async function apiRequest(path, options = {}) {
       } catch {
         err = { details: responseText };
       }
-      const nestedDetail = typeof err.details === "string"
-        ? err.details
-        : err.details?.message || err.details?.error || err.direct_error?.message || "";
-      const detail = err.error || err.message || nestedDetail || `API Fehler ${res.status}`;
+      const detail = err.error || err.message || err.details || `API Fehler ${res.status}`;
       const stage = err.stage ? ` [${err.stage}]` : "";
       throw new Error(`${detail}${stage}`);
     }
@@ -509,13 +486,17 @@ async function loadLeads(page = 1) {
     const cid = companyData?.id;
     const companyParam = cid ? `&company_id=${cid}` : "";
     const archiveParam = activeArchiveMode ? "&archived=true" : "&archived=false";
-    const leadLimit = Number(cid) === COMPANY_IDS.KOPIETZ_KI ? 8000 : 500;
+    const leadLimit = Number(cid) === COMPANY_IDS.KOPIETZ_KI
+      ? 8000
+      : Number(cid) === COMPANY_IDS.BRAND4SOCIAL
+        ? 700
+        : 500;
     console.log("loadLeads company_id:", cid, "archive:", activeArchiveMode);
     const data = await apiRequest(`/leads?page=${page}&limit=${leadLimit}${archiveParam}${companyParam}`);
     leads = Array.isArray(data) ? data : (data.leads || data.data || []);
     selectedAnalysisLeadIds = selectedAnalysisLeadIds.filter(id => {
       const lead = leads.find(l => Number(l.id) === Number(id));
-      return lead && isLeadSelectable(lead);
+      return lead && isLeadSelectableForBulkActions(lead);
     });
     console.log("Leads geladen:", leads.length);
     renderAll();
@@ -553,10 +534,8 @@ async function startScan() {
 
   if (!industry || !region) {
     showToast(
-      usesImplisenseSerperDiscoveryScan()
-        ? (isKopietzCompany()
-            ? "Bitte Zielgruppe und Bundesland auswählen."
-            : "Bitte Branche und Bundesland auswählen.")
+      usesAdvancedManufacturingScan()
+        ? "Bitte Branche und Bundesland auswählen."
         : "Bitte Branche und Region eingeben.",
       "error"
     );
@@ -584,17 +563,13 @@ async function startScan() {
     lead_limit: leadLimit
   };
 
-  // Company 1, Company 3 und Company 6 nutzen die erweiterten Scan-Parameter.
-  if (usesImplisenseSerperDiscoveryScan()) {
+  // Company 3 und Company 6 nutzen die erweiterten Scan-Parameter.
+  if (usesAdvancedManufacturingScan()) {
     const city = (document.getElementById("vfCityInput")?.value || "").trim();
-    const defaultMinEmployees = isViralityFilmsCompany() ? 51 : 1;
-    const defaultMaxEmployees = isViralityFilmsCompany() ? 200 : 100000;
-    const minEmp = parseInt(document.getElementById("vfMinEmpInput")?.value, 10) || defaultMinEmployees;
-    const maxEmp = parseInt(document.getElementById("vfMaxEmpInput")?.value, 10) || defaultMaxEmployees;
+    const minEmp = parseInt(document.getElementById("vfMinEmpInput")?.value, 10) || (isRC360Company() ? 1 : 51);
+    const maxEmp = parseInt(document.getElementById("vfMaxEmpInput")?.value, 10) || (isRC360Company() ? 100000 : 200);
 
     if (minEmp > maxEmp) {
-      btn.disabled = false;
-      statusEl.classList.add("hidden");
       showToast("Mitarbeiter (von) darf nicht größer als Mitarbeiter (bis) sein.", "error");
       return;
     }
@@ -602,7 +577,7 @@ async function startScan() {
     if (city) scanBody.city = city;
     scanBody.min_employees = minEmp;
     scanBody.max_employees = maxEmp;
-    scanBody.source = isViralityFilmsCompany() ? "apollo_outscraper" : "implisense_serper";
+    scanBody.source = isRC360Company() ? "implisense_serper" : "apollo_outscraper";
   }
 
   try {
@@ -909,38 +884,6 @@ async function resendCompany3Email(leadId) {
 // RC360 / COMPANY 6 – DIALFIRE CALL VORBEREITEN
 // ─────────────────────────────────────────────────────────────
 function syncDialfireCallButton(lead) {
-  // RC360 nutzt ab jetzt den manuellen CSV-Import in Dialfire. Der bisherige
-  // Direktanruf-Button wird deshalb nicht mehr angeboten.
-  document.getElementById("dialfireCallBtn")?.remove();
-
-  let recordingLink = document.getElementById("dialfireRecordingLink");
-  if (!isRC360Company()) {
-    recordingLink?.remove();
-    return;
-  }
-
-  const recordingUrl = String(lead?.dialfire_recording_url || "").trim();
-  const actionContainer = document.getElementById("saveCallApprovalBtn")?.parentElement;
-  if (!recordingUrl || !actionContainer) {
-    recordingLink?.remove();
-    return;
-  }
-
-  if (!recordingLink) {
-    recordingLink = document.createElement("a");
-    recordingLink.id = "dialfireRecordingLink";
-    recordingLink.className = "btn btn-ghost";
-    recordingLink.style.cssText = "padding:9px 14px;font-size:13px;border:1px solid var(--border);";
-    recordingLink.target = "_blank";
-    recordingLink.rel = "noopener noreferrer";
-    recordingLink.textContent = "Aufzeichnung öffnen";
-    actionContainer.appendChild(recordingLink);
-  }
-  recordingLink.href = recordingUrl;
-}
-
-// Nur als rückwärtskompatibler Codepfad im Stand belassen; die UI ruft ihn nicht mehr auf.
-function legacySyncDialfireCallButton(lead) {
   let button = document.getElementById("dialfireCallBtn");
   let recordingLink = document.getElementById("dialfireRecordingLink");
 
@@ -1745,17 +1688,43 @@ function isLeadSelectable(lead) {
   return policy.allowedStatuses.includes(lead.status || "new");
 }
 
+function isLeadSelectableForBulkActions(lead) {
+  if (!lead) return false;
+
+  // Company 2 darf auch bereits analysierte bzw. im Outreach befindliche
+  // aktive Leads markieren, um sie gesammelt zu archivieren.
+  if (isBrand4SocialCompany()) {
+    return !activeArchiveMode && !isArchivedLead(lead);
+  }
+
+  return isLeadSelectable(lead);
+}
+
+function getSelectionLimit() {
+  return isBrand4SocialCompany() ? 700 : getSelectedAnalysisPolicy().maxLeads;
+}
+
+function getSelectedLeadRows() {
+  const selectedIds = new Set(selectedAnalysisLeadIds.map(Number));
+  return leads.filter(lead => selectedIds.has(Number(lead.id)));
+}
+
 function toggleAnalysisLead(leadId) {
   const id = Number(leadId);
   const lead = leads.find(l => Number(l.id) === id);
-  if (!isLeadSelectable(lead)) return;
+  if (!isLeadSelectableForBulkActions(lead)) return;
 
   if (selectedAnalysisLeadIds.includes(id)) {
     selectedAnalysisLeadIds = selectedAnalysisLeadIds.filter(x => x !== id);
   } else {
-    const maxLeads = getSelectedAnalysisPolicy().maxLeads;
+    const maxLeads = getSelectionLimit();
     if (selectedAnalysisLeadIds.length >= maxLeads) {
-      showToast(`Bitte maximal ${maxLeads} Leads pro Analyse-Run auswählen.`, "error");
+      showToast(
+        isBrand4SocialCompany()
+          ? `Für Company 2 können maximal ${maxLeads} Leads gleichzeitig ausgewählt werden.`
+          : `Bitte maximal ${maxLeads} Leads pro Analyse-Run auswählen.`,
+        "error"
+      );
       return;
     }
     selectedAnalysisLeadIds = [...new Set([...selectedAnalysisLeadIds, id])];
@@ -1766,7 +1735,7 @@ function toggleAnalysisLead(leadId) {
 }
 
 function toggleAllVisibleAnalysisLeads() {
-  const visible = filterLeads().filter(isLeadSelectable);
+  const visible = filterLeads().filter(isLeadSelectableForBulkActions);
   const ids = visible.map(l => Number(l.id));
   if (!ids.length) return;
 
@@ -1774,7 +1743,7 @@ function toggleAllVisibleAnalysisLeads() {
   if (allSelected) {
     selectedAnalysisLeadIds = selectedAnalysisLeadIds.filter(id => !ids.includes(id));
   } else {
-    const maxLeads = getSelectedAnalysisPolicy().maxLeads;
+    const maxLeads = getSelectionLimit();
     const remainingSlots = Math.max(0, maxLeads - selectedAnalysisLeadIds.length);
     const unselectedIds = ids.filter(id => !selectedAnalysisLeadIds.includes(id));
     const newIds = unselectedIds.slice(0, remainingSlots);
@@ -1782,12 +1751,80 @@ function toggleAllVisibleAnalysisLeads() {
     selectedAnalysisLeadIds = [...new Set([...selectedAnalysisLeadIds, ...newIds])];
 
     if (newIds.length < unselectedIds.length) {
-      showToast(`Es können maximal ${maxLeads} Leads pro Lauf ausgewählt werden.`, "error");
+      showToast(
+        isBrand4SocialCompany()
+          ? `Es können maximal ${maxLeads} Company-2-Leads gleichzeitig ausgewählt werden.`
+          : `Es können maximal ${maxLeads} Leads pro Lauf ausgewählt werden.`,
+        "error"
+      );
     }
   }
 
   renderLeadTable();
   renderK1CampaignCockpit();
+}
+
+function ensureBrand4SocialBulkArchiveButton() {
+  const actions = document.querySelector("#selectedAnalysisToolbar .selected-analysis-actions");
+  const existingButton = document.getElementById("archiveSelectedB4SBtn");
+  const show = isBrand4SocialCompany() && !activeArchiveMode;
+
+  if (existingButton) {
+    existingButton.classList.toggle("hidden", !show);
+    return existingButton;
+  }
+  if (!actions || !show) return null;
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "archiveSelectedB4SBtn";
+  button.className = "btn btn-ghost";
+  button.textContent = "Ausgewählte archivieren";
+  button.addEventListener("click", archiveSelectedBrand4SocialLeads);
+
+  const analysisButton = document.getElementById("startSelectedAnalysisBtn");
+  actions.insertBefore(button, analysisButton || null);
+  return button;
+}
+
+async function archiveSelectedBrand4SocialLeads() {
+  if (!isBrand4SocialCompany() || activeArchiveMode || isArchivingSelectedLeads) return;
+
+  const leadIds = getSelectedLeadRows()
+    .filter(lead => !isArchivedLead(lead))
+    .map(lead => Number(lead.id))
+    .filter(Number.isInteger);
+
+  if (!leadIds.length) {
+    showToast("Bitte zuerst mindestens ein Unternehmen auswählen.", "error");
+    return;
+  }
+  if (leadIds.length > 700) {
+    showToast("Für Company 2 können maximal 700 Leads gleichzeitig archiviert werden.", "error");
+    return;
+  }
+  if (!window.confirm(`${leadIds.length} ausgewählte Unternehmen wirklich ins Archiv verschieben?`)) return;
+
+  isArchivingSelectedLeads = true;
+  renderSelectedAnalysisToolbar();
+
+  try {
+    const result = await apiRequest("/leads/archive-selected", {
+      method: "POST",
+      body: JSON.stringify({ lead_ids: leadIds })
+    });
+    const archivedCount = Number(result?.archived_count || 0);
+    selectedAnalysisLeadIds = [];
+    closeDrawer();
+    await Promise.all([loadStats(), loadLeads()]);
+    addActivity("Leads archiviert", `${archivedCount} Company-2-Leads wurden gesammelt ins Archiv verschoben.`);
+    showToast(`${archivedCount} Unternehmen wurden ins Archiv verschoben.`, "success");
+  } catch (err) {
+    showToast(`Sammelarchivierung fehlgeschlagen: ${err.message}`, "error");
+  } finally {
+    isArchivingSelectedLeads = false;
+    renderSelectedAnalysisToolbar();
+  }
 }
 
 function renderSelectedAnalysisToolbar() {
@@ -1798,39 +1835,62 @@ function renderSelectedAnalysisToolbar() {
   const btn = document.getElementById("startSelectedAnalysisBtn");
   const selectAllBox = document.getElementById("selectAllLeadsCheckbox");
   const selectHeader = document.getElementById("selectedAnalysisHeaderCell");
+  const archiveButton = ensureBrand4SocialBulkArchiveButton();
 
   const enabled = canUseSelectedAnalysis();
   const policy = getSelectedAnalysisPolicy();
   const remaining = getCreditsRemaining();
   const selectedCount = selectedAnalysisLeadIds.length;
-  const hasEnoughCredits = selectedCount <= remaining;
-  const visibleSelectable = filterLeads().filter(isLeadSelectable).map(l => Number(l.id));
+  const selectedRows = getSelectedLeadRows();
+  const analysableCount = selectedRows.filter(isLeadSelectable).length;
+  const nonAnalysableCount = selectedCount - analysableCount;
+  const visibleSelectable = filterLeads().filter(isLeadSelectableForBulkActions).map(l => Number(l.id));
   const allVisibleSelected = visibleSelectable.length > 0 && visibleSelectable.every(id => selectedAnalysisLeadIds.includes(id));
   const someVisibleSelected = visibleSelectable.some(id => selectedAnalysisLeadIds.includes(id));
 
   if (toolbar) toolbar.classList.toggle("hidden", !enabled);
   if (selectHeader) selectHeader.classList.toggle("hidden", !enabled || activeArchiveMode);
   if (countEl) countEl.textContent = selectedCount;
-  const split = getSelectedAnalysisSplit(selectedCount, policy);
+  const split = getSelectedAnalysisSplit(analysableCount, policy);
   const creditsRequired = split.creditsRequired;
   const hasEnoughCampaignCredits = creditsRequired <= remaining;
+  const withinAnalysisLimit = analysableCount <= policy.maxLeads;
+  const analysisSelectionValid = selectedCount > 0 && analysableCount === selectedCount && withinAnalysisLimit;
 
   if (creditEl) {
-    creditEl.textContent = policy.key === "company4_recruiting"
+    creditEl.textContent = isBrand4SocialCompany()
+      ? `${selectedCount} markiert · ${analysableCount} analysierbar`
+      : policy.key === "company4_recruiting"
       ? `${split.videoCount} Video-Credits · ${split.emailOnlyCount} E-Mail-only`
       : `${selectedCount} Credit${selectedCount === 1 ? "" : "s"}`;
   }
   if (warningEl) {
-    warningEl.textContent = hasEnoughCampaignCredits ? "" : `Nicht genug Credits verfügbar (${remaining} übrig, benötigt: ${creditsRequired}).`;
-    warningEl.classList.toggle("hidden", hasEnoughCampaignCredits);
+    let warning = "";
+    if (isBrand4SocialCompany() && nonAnalysableCount > 0) {
+      warning = `${nonAnalysableCount} bereits verarbeitete Leads können archiviert, aber nicht erneut analysiert werden.`;
+    } else if (isBrand4SocialCompany() && !withinAnalysisLimit) {
+      warning = `Analyse weiterhin maximal ${policy.maxLeads} Leads pro Lauf; die gesamte Auswahl kann archiviert werden.`;
+    } else if (!hasEnoughCampaignCredits) {
+      warning = `Nicht genug Credits verfügbar (${remaining} übrig, benötigt: ${creditsRequired}).`;
+    }
+    warningEl.textContent = warning;
+    warningEl.classList.toggle("hidden", !warning);
   }
   if (btn) {
-    btn.disabled = !enabled || selectedCount === 0 || !hasEnoughCampaignCredits || isStartingSelectedAnalysis;
+    btn.disabled = !enabled || !analysisSelectionValid || !hasEnoughCampaignCredits || isStartingSelectedAnalysis || isArchivingSelectedLeads;
     btn.textContent = isStartingSelectedAnalysis
       ? (policy.key === "company4_recruiting" ? "Kampagne startet…" : "Analyse startet…")
-      : selectedCount > 0
-        ? (policy.key === "company4_recruiting" ? `${selectedCount} Leads in Kampagne starten` : `${selectedCount} Leads analysieren`)
+      : selectedCount > 0 && analysisSelectionValid
+        ? (policy.key === "company4_recruiting" ? `${selectedCount} Leads in Kampagne starten` : `${analysableCount} Leads analysieren`)
         : (policy.key === "company4_recruiting" ? "Kampagne starten" : "Ausgewählte Leads analysieren");
+  }
+  if (archiveButton) {
+    archiveButton.disabled = selectedCount === 0 || isArchivingSelectedLeads || isStartingSelectedAnalysis;
+    archiveButton.textContent = isArchivingSelectedLeads
+      ? "Wird archiviert…"
+      : selectedCount > 0
+        ? `${selectedCount} Leads archivieren`
+        : "Ausgewählte archivieren";
   }
   if (selectAllBox) {
     selectAllBox.checked = allVisibleSelected;
@@ -2154,98 +2214,34 @@ function renderK1PersonalizationPanel(lead) {
 
 let k1SelectedCsvFile = null;
 
-function countK1CsvDelimiter(line, delimiter) {
-  let count = 0;
-  let inQuotes = false;
-  for (let index = 0; index < line.length; index++) {
-    const char = line[index];
-    if (char === '"') {
-      if (inQuotes && line[index + 1] === '"') {
-        index++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === delimiter && !inQuotes) {
-      count++;
-    }
-  }
-  return count;
-}
-
-function inspectK1CsvText(text) {
-  const input = String(text || "").replace(/^\uFEFF/, "");
-  const firstLine = input.split(/\r?\n/).find(line => line.trim()) || "";
-  const delimiterLabels = {
-    ",": "Komma",
-    ";": "Semikolon",
-    "\t": "Tabulator",
-    "|": "Pipe"
-  };
-  const delimiter = [",", ";", "\t", "|"]
-    .map(value => ({ value, count: countK1CsvDelimiter(firstLine, value) }))
-    .sort((left, right) => right.count - left.count)[0];
-  const detectedDelimiter = delimiter?.count > 0 ? delimiter.value : ",";
-  const rowCount = Math.max(0, input.split(/\r?\n/).filter(line => line.trim()).length - 1);
-
-  return {
-    delimiter: detectedDelimiter,
-    delimiterLabel: delimiterLabels[detectedDelimiter] || detectedDelimiter,
-    rowCount,
-    columnCount: Math.max(1, (delimiter?.count || 0) + 1)
-  };
-}
-
-function validateK1CsvFile(file) {
-  if (!file) return "Bitte zuerst eine CSV-Datei auswählen.";
-  if (!/\.csv$/i.test(file.name || "")) return "Bitte eine Datei mit der Endung .csv auswählen.";
-  if (Number(file.size || 0) === 0) return "Die ausgewählte CSV-Datei ist leer.";
-  if (Number(file.size || 0) > 10 * 1024 * 1024) return "Die CSV-Datei darf maximal 10 MB groß sein.";
-  return "";
-}
-
 async function importK1CsvContacts() {
   if (!isKopietzCompany()) return;
   const file = k1SelectedCsvFile || document.getElementById("k1CsvFileInput")?.files?.[0];
   const statusEl = document.getElementById("k1UploadStatus");
   const button = document.getElementById("k1ImportCsvBtn");
-  const validationError = validateK1CsvFile(file);
-  if (validationError) {
-    if (statusEl) statusEl.textContent = validationError;
-    showToast(validationError, "error");
+  if (!file) {
+    showToast("Bitte zuerst eine CSV-Datei auswählen.", "error");
     return;
   }
   if (button) button.disabled = true;
   if (statusEl) statusEl.textContent = "Datei wird gelesen und importiert...";
   try {
     const csv = await file.text();
-    const inspection = inspectK1CsvText(csv);
-    if (!inspection.rowCount) {
-      throw new Error("Die CSV enthält keine Datenzeilen.");
-    }
     const listName = (document.getElementById("k1ImportListNameInput")?.value || file.name || "HubSpot CSV Import").trim();
     const result = await apiRequest("/contacts/import", {
       method: "POST",
       body: JSON.stringify({
         filename: file.name,
         list_name: listName,
-        csv,
-        client_detected_delimiter: inspection.delimiter,
-        client_row_count: inspection.rowCount
+        csv
       })
     });
     const inserted = Number(result.inserted || 0);
     const updated = Number(result.updated || 0);
     const valid = Number(result.valid_contacts || result.valid_count || 0);
-    const skipped = Number(result.skipped_count || 0);
-    const skippedText = skipped ? `, ${skipped} übersprungen` : "";
-    if (statusEl) {
-      statusEl.textContent = `Import abgeschlossen: ${inserted} neu, ${updated} aktualisiert, ${valid} gültig${skippedText}.`;
-    }
-    showToast(`${valid} CSV-Datensätze wurden verarbeitet.`, "success");
-    addActivity(
-      "CSV importiert",
-      `${inserted} neue, ${updated} aktualisierte und ${skipped} übersprungene Datensätze für ${listName}.`
-    );
+    if (statusEl) statusEl.textContent = `Import abgeschlossen: ${inserted} neu, ${updated} aktualisiert, ${valid} gültig.`;
+    showToast("CSV-Kontakte wurden importiert.", "success");
+    addActivity("CSV importiert", `${inserted} neue und ${updated} aktualisierte Kontakte für ${listName}.`);
     await Promise.all([loadStats(), loadLeads()]);
   } catch (error) {
     if (statusEl) statusEl.textContent = `Import fehlgeschlagen: ${error.message}`;
@@ -2268,6 +2264,17 @@ async function startSelectedAnalysis() {
   const policy = getSelectedAnalysisPolicy();
   if (!policy.enabled) {
     showToast("Die Analyse-Auswahl ist für diesen Mandanten nicht aktiviert.", "error");
+    return;
+  }
+
+  const nonAnalysableIds = getSelectedLeadRows()
+    .filter(lead => !isLeadSelectable(lead))
+    .map(lead => Number(lead.id));
+  if (nonAnalysableIds.length > 0) {
+    showToast(
+      `${nonAnalysableIds.length} ausgewählte Leads wurden bereits verarbeitet. Bitte für eine Analyse nur neue Leads auswählen oder die Auswahl archivieren.`,
+      "error"
+    );
     return;
   }
 
@@ -2331,511 +2338,10 @@ async function startSelectedAnalysis() {
   }
 }
 
-function normalizeK1LeadFilterText(value) {
-  return String(value || "").trim().toLocaleLowerCase("de-DE");
-}
-
-function getK1LeadWebsiteScore(lead) {
-  const candidates = [lead?.website_score, lead?.pagespeed_score];
-  const value = candidates.find(candidate => candidate !== null && candidate !== undefined && candidate !== "");
-  if (value === undefined) return null;
-  const score = Number(value);
-  return Number.isFinite(score) ? score : null;
-}
-
-function getK1LeadOpportunityScore(lead) {
-  if (lead?.opportunity_score === null || lead?.opportunity_score === undefined || lead?.opportunity_score === "") {
-    return null;
-  }
-  const score = Number(lead.opportunity_score);
-  return Number.isFinite(score) ? score : null;
-}
-
-function getK1LeadCreatedAt(lead) {
-  const timestamp = Date.parse(lead?.created_at || "");
-  return Number.isFinite(timestamp) ? timestamp : null;
-}
-
-function getK1LeadPriorityRank(priority) {
-  const normalized = normalizeK1LeadFilterText(priority);
-  return {
-    a: 3,
-    high: 3,
-    b: 2,
-    medium: 2,
-    c: 1,
-    low: 1
-  }[normalized] || 0;
-}
-
-function getK1LeadSortValue(lead, key) {
-  const contact = getLeadContactPerson(lead);
-  const email = getLeadEmail(lead);
-
-  switch (key) {
-    case "lead_name":
-      return lead?.lead_name || lead?.company_name || "";
-    case "contact":
-      return `${contact || ""} ${email || ""}`.trim();
-    case "website_score":
-      return getK1LeadWebsiteScore(lead);
-    case "instagram_found":
-      return lead?.instagram_found === true ? 1 : 0;
-    case "ads_found":
-      return lead?.ads_found === true ? 1 : 0;
-    case "opportunity_score":
-      return getK1LeadOpportunityScore(lead);
-    case "status":
-      return formatStatusLabel(getLeadDisplayStatus(lead));
-    case "priority":
-      return getK1LeadPriorityRank(lead?.priority);
-    case "created_at":
-    default:
-      return getK1LeadCreatedAt(lead);
-  }
-}
-
-function compareK1Leads(a, b) {
-  const aValue = getK1LeadSortValue(a, k1LeadSortKey);
-  const bValue = getK1LeadSortValue(b, k1LeadSortKey);
-  const aMissing = aValue === null || aValue === undefined || aValue === "";
-  const bMissing = bValue === null || bValue === undefined || bValue === "";
-
-  // Unvollständige Werte bleiben unabhängig von der Sortierrichtung am Ende.
-  if (aMissing !== bMissing) return aMissing ? 1 : -1;
-
-  let comparison = 0;
-  if (!aMissing && typeof aValue === "number" && typeof bValue === "number") {
-    comparison = aValue - bValue;
-  } else if (!aMissing) {
-    comparison = String(aValue).localeCompare(String(bValue), "de", {
-      sensitivity: "base",
-      numeric: true
-    });
-  }
-
-  if (comparison !== 0) {
-    return k1LeadSortDirection === "asc" ? comparison : -comparison;
-  }
-
-  const idComparison = Number(a?.id || 0) - Number(b?.id || 0);
-  return k1LeadSortDirection === "asc" ? idComparison : -idComparison;
-}
-
-function setK1LeadSort(key, direction) {
-  if (!isKopietzCompany()) return;
-  k1LeadSortKey = key || "created_at";
-  k1LeadSortDirection = direction === "asc" ? "asc" : "desc";
-  renderLeadTable();
-}
-
-function getK1LeadSortLabel() {
-  const label = {
-    created_at: "Erstellt",
-    lead_name: "Unternehmen",
-    contact: "Kontakt",
-    website_score: "Website",
-    instagram_found: "Instagram",
-    ads_found: "Meta Ads",
-    opportunity_score: "Sales Potential",
-    status: "Status",
-    priority: "Priorität"
-  }[k1LeadSortKey] || "Erstellt";
-  return `${label} ${k1LeadSortDirection === "asc" ? "↑" : "↓"}`;
-}
-
-function updateK1LeadSortControls() {
-  if (!isKopietzCompany()) return;
-
-  const sortSelect = document.getElementById("k1LeadSortSelect");
-  const sortState = document.getElementById("k1LeadSortState");
-  const sortValue = `${k1LeadSortKey}:${k1LeadSortDirection}`;
-  if (sortSelect) {
-    sortSelect.value = [...sortSelect.options].some(option => option.value === sortValue) ? sortValue : "";
-  }
-  if (sortState) sortState.textContent = `Sortierung: ${getK1LeadSortLabel()}`;
-
-  document.querySelectorAll(".leads-table thead th[data-k1-sort-key]").forEach(header => {
-    const isActive = header.dataset.k1SortKey === k1LeadSortKey;
-    header.classList.toggle("k1-sort-active", isActive);
-    header.dataset.k1SortDirection = isActive ? k1LeadSortDirection : "";
-    if (isActive) {
-      header.setAttribute("aria-sort", k1LeadSortDirection === "asc" ? "ascending" : "descending");
-    } else {
-      header.removeAttribute("aria-sort");
-    }
-  });
-}
-
-function syncK1LeadColumnFilterOptions() {
-  if (!isKopietzCompany()) return;
-
-  const statusSelect = document.getElementById("k1ColumnStatusFilter");
-  const prioritySelect = document.getElementById("k1ColumnPriorityFilter");
-
-  if (statusSelect) {
-    const selected = statusSelect.value;
-    const statuses = [...new Set(leads.map(getLeadDisplayStatus).filter(Boolean))]
-      .sort((a, b) => formatStatusLabel(a).localeCompare(formatStatusLabel(b), "de"));
-    statusSelect.innerHTML = [
-      '<option value="">Alle Status</option>',
-      ...statuses.map(status => `<option value="${esc(status)}">${esc(formatStatusLabel(status))}</option>`)
-    ].join("");
-    statusSelect.value = statuses.includes(selected) ? selected : "";
-  }
-
-  if (prioritySelect) {
-    const selected = prioritySelect.value;
-    const priorities = [...new Set(leads.map(lead => String(lead?.priority || "").trim()).filter(Boolean))]
-      .sort((a, b) => {
-        const rankDifference = getK1LeadPriorityRank(b) - getK1LeadPriorityRank(a);
-        return rankDifference || a.localeCompare(b, "de");
-      });
-    prioritySelect.innerHTML = [
-      '<option value="">Alle Prioritäten</option>',
-      ...priorities.map(priority => `<option value="${esc(priority)}">${esc(formatPriorityLabel(priority))}</option>`)
-    ].join("");
-    prioritySelect.value = priorities.includes(selected) ? selected : "";
-  }
-}
-
-function resetK1LeadTableFilters() {
-  if (!isKopietzCompany()) return;
-
-  [
-    "searchInput",
-    "priorityFilter",
-    "statusFilter",
-    "k1LeadListFilter",
-    "k1CompanyColumnFilter",
-    "k1ContactColumnFilter",
-    "k1WebsiteColumnFilter",
-    "k1InstagramColumnFilter",
-    "k1AdsColumnFilter",
-    "k1PotentialColumnFilter",
-    "k1ColumnStatusFilter",
-    "k1ColumnPriorityFilter"
-  ].forEach(id => {
-    const element = document.getElementById(id);
-    if (element) element.value = "";
-  });
-
-  activeK1LeadListKey = "";
-  activeQuickFilter = "all";
-  k1LeadSortKey = "created_at";
-  k1LeadSortDirection = "desc";
-  document.querySelectorAll(".qf-btn").forEach(button => {
-    button.classList.toggle("active", button.dataset.filter === "all");
-  });
-  selectedAnalysisLeadIds = [];
-  renderAll();
-}
-
-function ensureK1LeadTableStyles() {
-  if (!isKopietzCompany() || document.getElementById("k1LeadTableFilterStyles")) return;
-  const style = document.createElement("style");
-  style.id = "k1LeadTableFilterStyles";
-  style.textContent = `
-    .k1-lead-table-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin: 10px 0 12px;
-      padding: 10px 12px;
-      border: 1px solid var(--border, #e9e5e1);
-      border-radius: 12px;
-      background: #fff;
-    }
-    .k1-lead-table-toolbar-left,
-    .k1-lead-table-toolbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .k1-lead-table-toolbar label,
-    .k1-lead-sort-state,
-    .k1-lead-result-count {
-      color: var(--muted, #706d69);
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .k1-lead-table-toolbar select {
-      min-height: 36px;
-      border: 1px solid var(--border, #ded9d4);
-      border-radius: 9px;
-      background: #fff;
-      padding: 0 32px 0 10px;
-      color: var(--text, #181818);
-      font: inherit;
-      font-size: 12px;
-      font-weight: 700;
-    }
-    .leads-table thead th.k1-sortable-header {
-      cursor: pointer;
-      user-select: none;
-      transition: color .15s ease, background .15s ease;
-    }
-    .leads-table thead th.k1-sortable-header:hover,
-    .leads-table thead th.k1-sortable-header:focus-visible,
-    .leads-table thead th.k1-sort-active {
-      color: var(--accent, #ff4a17);
-      background: rgba(255, 74, 23, .045);
-      outline: none;
-    }
-    .leads-table thead th.k1-sortable-header::after {
-      content: " ↕";
-      opacity: .38;
-      font-size: 11px;
-    }
-    .leads-table thead th.k1-sort-active[data-k1-sort-direction="asc"]::after {
-      content: " ↑";
-      opacity: 1;
-    }
-    .leads-table thead th.k1-sort-active[data-k1-sort-direction="desc"]::after {
-      content: " ↓";
-      opacity: 1;
-    }
-    #k1LeadColumnFilters th {
-      padding: 8px 5px;
-      background: #fbfaf9;
-      vertical-align: middle;
-    }
-    #k1LeadColumnFilters input,
-    #k1LeadColumnFilters select {
-      box-sizing: border-box;
-      width: 100%;
-      min-width: 86px;
-      height: 34px;
-      border: 1px solid var(--border, #ded9d4);
-      border-radius: 8px;
-      background: #fff;
-      padding: 0 8px;
-      color: var(--text, #181818);
-      font-size: 11px;
-      font-weight: 600;
-    }
-    #k1LeadColumnFilters input {
-      min-width: 145px;
-    }
-    #k1LeadColumnFilters input:focus,
-    #k1LeadColumnFilters select:focus,
-    .k1-lead-table-toolbar select:focus {
-      border-color: var(--accent, #ff4a17);
-      outline: 2px solid rgba(255, 74, 23, .12);
-    }
-    @media (max-width: 900px) {
-      .k1-lead-table-toolbar {
-        align-items: stretch;
-        flex-direction: column;
-      }
-      .k1-lead-table-toolbar-left,
-      .k1-lead-table-toolbar-right {
-        justify-content: space-between;
-      }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function ensureK1LeadTableControls(selectionEnabled) {
-  if (!isKopietzCompany()) return;
-
-  const tbody = document.getElementById("leadTableBody");
-  const table = tbody?.closest("table");
-  const thead = table?.querySelector("thead");
-  const headerRow = thead?.querySelector("tr:not(#k1LeadColumnFilters)");
-  if (!tbody || !table || !thead || !headerRow) return;
-
-  ensureK1LeadTableStyles();
-
-  if (!document.getElementById("k1LeadTableToolbar")) {
-    const toolbar = document.createElement("div");
-    toolbar.id = "k1LeadTableToolbar";
-    toolbar.className = "k1-lead-table-toolbar";
-    toolbar.innerHTML = `
-      <div class="k1-lead-table-toolbar-left">
-        <label for="k1LeadSortSelect">Sortieren</label>
-        <select id="k1LeadSortSelect">
-          <option value="" disabled>Spaltensortierung aktiv</option>
-          <option value="created_at:desc">Neueste zuerst</option>
-          <option value="created_at:asc">Älteste zuerst</option>
-          <option value="opportunity_score:desc">Höchstes Sales Potential</option>
-          <option value="lead_name:asc">Unternehmen A–Z</option>
-          <option value="lead_name:desc">Unternehmen Z–A</option>
-        </select>
-        <span id="k1LeadSortState" class="k1-lead-sort-state"></span>
-      </div>
-      <div class="k1-lead-table-toolbar-right">
-        <span id="k1LeadResultCount" class="k1-lead-result-count"></span>
-        <button id="k1ResetLeadFiltersBtn" type="button" class="btn btn-ghost btn-sm">Filter zurücksetzen</button>
-      </div>
-    `;
-    table.parentElement?.insertBefore(toolbar, table);
-
-    toolbar.querySelector("#k1LeadSortSelect")?.addEventListener("change", event => {
-      const [key, direction] = String(event.target.value || "created_at:desc").split(":");
-      setK1LeadSort(key, direction);
-    });
-    toolbar.querySelector("#k1ResetLeadFiltersBtn")?.addEventListener("click", resetK1LeadTableFilters);
-  }
-
-  const headers = [...headerRow.children];
-  const headerSortKeys = {
-    1: "lead_name",
-    2: "contact",
-    3: "website_score",
-    4: "instagram_found",
-    5: "ads_found",
-    6: "opportunity_score",
-    7: "status",
-    8: "priority"
-  };
-
-  Object.entries(headerSortKeys).forEach(([index, key]) => {
-    const header = headers[Number(index)];
-    if (!header || header.dataset.k1SortBound === "true") return;
-    header.dataset.k1SortBound = "true";
-    header.dataset.k1SortKey = key;
-    header.classList.add("k1-sortable-header");
-    header.tabIndex = 0;
-    header.title = "Klicken zum Sortieren";
-
-    const activateSort = () => {
-      const defaultDirection = ["lead_name", "contact", "status"].includes(key) ? "asc" : "desc";
-      const nextDirection = k1LeadSortKey === key
-        ? (k1LeadSortDirection === "asc" ? "desc" : "asc")
-        : defaultDirection;
-      setK1LeadSort(key, nextDirection);
-    };
-
-    header.addEventListener("click", activateSort);
-    header.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      activateSort();
-    });
-  });
-
-  let filterRow = document.getElementById("k1LeadColumnFilters");
-  if (!filterRow) {
-    filterRow = document.createElement("tr");
-    filterRow.id = "k1LeadColumnFilters";
-    filterRow.innerHTML = `
-      <th class="k1-selection-filter-cell"></th>
-      <th><input id="k1CompanyColumnFilter" type="search" placeholder="Firma, Ort, Branche" aria-label="Unternehmen, Ort oder Branche filtern"></th>
-      <th><input id="k1ContactColumnFilter" type="search" placeholder="Name oder E-Mail" aria-label="Kontakt filtern"></th>
-      <th>
-        <select id="k1WebsiteColumnFilter" aria-label="Website-Score filtern">
-          <option value="">Alle</option>
-          <option value="with">Bewertet</option>
-          <option value="gte80">80–100 %</option>
-          <option value="gte60">60–79 %</option>
-          <option value="lt60">Unter 60 %</option>
-          <option value="none">Nicht bewertet</option>
-        </select>
-      </th>
-      <th>
-        <select id="k1InstagramColumnFilter" aria-label="Instagram filtern">
-          <option value="">Alle</option>
-          <option value="found">Gefunden</option>
-          <option value="missing">Nicht gefunden</option>
-        </select>
-      </th>
-      <th>
-        <select id="k1AdsColumnFilter" aria-label="Meta Ads filtern">
-          <option value="">Alle</option>
-          <option value="active">Aktiv</option>
-          <option value="none">Keine Ads</option>
-        </select>
-      </th>
-      <th>
-        <select id="k1PotentialColumnFilter" aria-label="Sales Potential filtern">
-          <option value="">Alle</option>
-          <option value="gte70">70–100 %</option>
-          <option value="gte45">45–69 %</option>
-          <option value="lt45">Unter 45 %</option>
-          <option value="none">Nicht bewertet</option>
-        </select>
-      </th>
-      <th><select id="k1ColumnStatusFilter" aria-label="Status filtern"><option value="">Alle Status</option></select></th>
-      <th><select id="k1ColumnPriorityFilter" aria-label="Priorität filtern"><option value="">Alle Prioritäten</option></select></th>
-      <th></th>
-    `;
-    thead.appendChild(filterRow);
-
-    filterRow.querySelectorAll("input").forEach(input => input.addEventListener("input", renderLeadTable));
-    filterRow.querySelectorAll("select").forEach(select => select.addEventListener("change", renderLeadTable));
-  }
-
-  filterRow.querySelector(".k1-selection-filter-cell")?.classList.toggle("hidden", !selectionEnabled);
-  syncK1LeadColumnFilterOptions();
-  updateK1LeadSortControls();
-}
-
-function leadMatchesK1ColumnFilters(lead) {
-  if (!isKopietzCompany()) return true;
-
-  const companySearch = normalizeK1LeadFilterText(document.getElementById("k1CompanyColumnFilter")?.value);
-  const contactSearch = normalizeK1LeadFilterText(document.getElementById("k1ContactColumnFilter")?.value);
-  const websiteFilter = document.getElementById("k1WebsiteColumnFilter")?.value || "";
-  const instagramFilter = document.getElementById("k1InstagramColumnFilter")?.value || "";
-  const adsFilter = document.getElementById("k1AdsColumnFilter")?.value || "";
-  const potentialFilter = document.getElementById("k1PotentialColumnFilter")?.value || "";
-  const statusFilter = document.getElementById("k1ColumnStatusFilter")?.value || "";
-  const priorityFilter = document.getElementById("k1ColumnPriorityFilter")?.value || "";
-
-  const companyHaystack = normalizeK1LeadFilterText([
-    lead?.lead_name,
-    lead?.company_name,
-    lead?.city,
-    lead?.region,
-    lead?.industry
-  ].filter(Boolean).join(" "));
-  const contactHaystack = normalizeK1LeadFilterText([
-    getLeadContactPerson(lead),
-    getLeadEmail(lead),
-    lead?.phone,
-    lead?.managing_director
-  ].filter(Boolean).join(" "));
-
-  if (companySearch && !companyHaystack.includes(companySearch)) return false;
-  if (contactSearch && !contactHaystack.includes(contactSearch)) return false;
-
-  const websiteScore = getK1LeadWebsiteScore(lead);
-  if (websiteFilter === "with" && websiteScore === null) return false;
-  if (websiteFilter === "gte80" && !(websiteScore !== null && websiteScore >= 80)) return false;
-  if (websiteFilter === "gte60" && !(websiteScore !== null && websiteScore >= 60 && websiteScore < 80)) return false;
-  if (websiteFilter === "lt60" && !(websiteScore !== null && websiteScore < 60)) return false;
-  if (websiteFilter === "none" && websiteScore !== null) return false;
-
-  if (instagramFilter === "found" && lead?.instagram_found !== true) return false;
-  if (instagramFilter === "missing" && lead?.instagram_found === true) return false;
-  if (adsFilter === "active" && lead?.ads_found !== true) return false;
-  if (adsFilter === "none" && lead?.ads_found === true) return false;
-
-  const opportunityScore = getK1LeadOpportunityScore(lead);
-  if (potentialFilter === "gte70" && !(opportunityScore !== null && opportunityScore >= 70)) return false;
-  if (potentialFilter === "gte45" && !(opportunityScore !== null && opportunityScore >= 45 && opportunityScore < 70)) return false;
-  if (potentialFilter === "lt45" && !(opportunityScore !== null && opportunityScore < 45)) return false;
-  if (potentialFilter === "none" && opportunityScore !== null) return false;
-
-  if (statusFilter && getLeadDisplayStatus(lead) !== statusFilter) return false;
-  if (priorityFilter && String(lead?.priority || "") !== priorityFilter) return false;
-  return true;
-}
-
 function renderLeadTable() {
   const tbody = document.getElementById("leadTableBody");
-  const selectionEnabled = canUseSelectedAnalysis() && !activeArchiveMode;
-  ensureK1LeadTableControls(selectionEnabled);
   let filtered = filterLeads();
-
-  if (isKopietzCompany()) {
-    const countEl = document.getElementById("k1LeadResultCount");
-    if (countEl) countEl.textContent = `${filtered.length} von ${leads.length} Unternehmen`;
-  }
+  const selectionEnabled = canUseSelectedAnalysis() && !activeArchiveMode;
 
   renderSelectedAnalysisToolbar();
 
@@ -2856,7 +2362,7 @@ function renderLeadTable() {
     const contact = getLeadContactPerson(l);
     const score = l.opportunity_score || 0;
     const scoreColor = score >= 70 ? "green" : score >= 45 ? "" : "amber";
-    const selectable = selectionEnabled && isLeadSelectable(l);
+    const selectable = selectionEnabled && isLeadSelectableForBulkActions(l);
     const checked = selectedAnalysisLeadIds.includes(Number(l.id));
     const selectionCell = selectionEnabled ? `
         <td class="select-cell" onclick="event.stopPropagation()">
@@ -2947,7 +2453,7 @@ function getCompany4ContactPerson(lead) {
 function renderCompany4LeadRow(l, selectionEnabled) {
   const email = getLeadEmail(l);
   const contact = getCompany4ContactPerson(l);
-  const selectable = selectionEnabled && isLeadSelectable(l);
+  const selectable = selectionEnabled && isLeadSelectableForBulkActions(l);
   const checked = selectedAnalysisLeadIds.includes(Number(l.id));
   const jobTitles = toCleanArray(l.jobs_titles);
   const shownJob = jobTitles[0] || "Stelle aus Jobportal";
@@ -3001,7 +2507,7 @@ function filterLeads() {
   const statusVal = document.getElementById("statusFilter")?.value || "";
   const k1ListVal = isKopietzCompany() ? getK1SelectedLeadListKey() : "";
 
-  const filtered = leads.filter(l => {
+  return leads.filter(l => {
     const matchSearch = !search ||
       (l.lead_name || "").toLowerCase().includes(search) ||
       (l.contact_person || "").toLowerCase().includes(search) ||
@@ -3024,10 +2530,8 @@ function filterLeads() {
     else if (activeQuickFilter === "email-ready") matchFilter = !!(l.final_email || l.findymail_email || l.email);
     else if (activeQuickFilter === "video-ready") matchFilter = l.video_status === "completed" || l.video_status === "ready" || !!l.video_url;
 
-    return matchSearch && matchPriority && matchStatus && matchK1List && matchFilter && leadMatchesK1ColumnFilters(l);
+    return matchSearch && matchPriority && matchStatus && matchK1List && matchFilter;
   });
-
-  return isKopietzCompany() ? filtered.sort(compareK1Leads) : filtered;
 }
 
 let crmReminderTimer = null;
@@ -3242,186 +2746,8 @@ async function dropLeadToPipeline(event, status) {
   }
 }
 
-const RC360_DIALFIRE_EXPORT_OPTIONS = Object.freeze([
-  ["all", "Gesamte aktive Pipeline"],
-  ["analyzed", "Analysiert"],
-  ["email_sent", "Mail gesendet"],
-  ["email_opened", "Mail geöffnet"],
-  ["bounced", "Bounce"],
-  ["video_opened", "Video geöffnet"],
-  ["meeting", "Termin"],
-  ["won", "Gewonnen"],
-  ["existing_customer", "Bereits Kunde"],
-  ["no_interest", "Kein Interesse"],
-  ["lost", "Verloren"]
-]);
-
-function ensureRC360DialfireExportStyles() {
-  if (document.getElementById("rc360DialfireExportStyles")) return;
-  const style = document.createElement("style");
-  style.id = "rc360DialfireExportStyles";
-  style.textContent = `
-    .rc360-dialfire-export {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin: 0 0 16px;
-      padding: 14px 16px;
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      background: var(--surface, #fff);
-    }
-    .rc360-dialfire-export-copy strong { display: block; margin-bottom: 3px; }
-    .rc360-dialfire-export-copy span { color: var(--muted); font-size: 12px; }
-    .rc360-dialfire-export-actions {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .rc360-dialfire-export select {
-      min-height: 40px;
-      padding: 0 34px 0 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface, #fff);
-      color: var(--text);
-      font: inherit;
-    }
-    .rc360-dialfire-export label {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      color: var(--text-2, var(--text));
-      font-size: 12px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    @media (max-width: 720px) {
-      .rc360-dialfire-export-actions,
-      .rc360-dialfire-export select,
-      .rc360-dialfire-export .btn { width: 100%; }
-      .rc360-dialfire-export label { justify-content: flex-start; }
-    }
-  `;
-  document.head.appendChild(style);
-}
-
-function ensureRC360DialfireExportControls() {
-  const board = document.getElementById("pipelineBoard");
-  const existing = document.getElementById("rc360DialfireExport");
-
-  if (!isRC360Company()) {
-    existing?.remove();
-    return;
-  }
-  if (!board || existing) return;
-
-  ensureRC360DialfireExportStyles();
-  const controls = document.createElement("div");
-  controls.id = "rc360DialfireExport";
-  controls.className = "rc360-dialfire-export";
-  controls.innerHTML = `
-    <div class="rc360-dialfire-export-copy">
-      <strong>Dialfire CSV-Export</strong>
-      <span>Pipeline- und Engagementdaten im direkt importierbaren Dialfire-Format.</span>
-    </div>
-    <div class="rc360-dialfire-export-actions">
-      <select id="rc360DialfireExportStatus" aria-label="Pipeline-Status für den Dialfire-Export">
-        ${RC360_DIALFIRE_EXPORT_OPTIONS.map(([value, label]) => `<option value="${value}">${label}</option>`).join("")}
-      </select>
-      <label title="Kontakte ohne valide Rufnummer werden nicht in die Dialfire-Datei aufgenommen.">
-        <input id="rc360DialfireOnlyDialable" type="checkbox" checked />
-        Nur mit Telefonnummer
-      </label>
-      <button id="rc360DialfireExportBtn" type="button" class="btn btn-primary">CSV exportieren</button>
-    </div>
-  `;
-  board.parentElement?.insertBefore(controls, board);
-  document.getElementById("rc360DialfireExportBtn")?.addEventListener("click", downloadRC360DialfireCsv);
-}
-
-async function downloadRC360DialfireCsv() {
-  if (!isRC360Company()) {
-    showToast("Der Dialfire-Export ist ausschließlich für RC360 verfügbar.", "error");
-    return;
-  }
-
-  const button = document.getElementById("rc360DialfireExportBtn");
-  const status = document.getElementById("rc360DialfireExportStatus")?.value || "all";
-  const onlyDialable = document.getElementById("rc360DialfireOnlyDialable")?.checked !== false;
-  const originalText = button?.textContent || "CSV exportieren";
-
-  try {
-    if (button) {
-      button.disabled = true;
-      button.textContent = "CSV wird erstellt …";
-    }
-
-    accessToken = await auth0Client.getTokenSilently();
-    const query = new URLSearchParams({
-      pipeline_status: status,
-      only_dialable: String(onlyDialable)
-    });
-    const response = await fetch(`${CONFIG.API_BASE}/leads/export/dialfire.csv?${query.toString()}`, {
-      method: "GET",
-      headers: {
-        "Authorization": `Bearer ${accessToken}`,
-        "Accept": "text/csv"
-      },
-      cache: "no-store"
-    });
-
-    if (response.status === 401) {
-      await auth0Client.loginWithRedirect();
-      return;
-    }
-    if (!response.ok) {
-      const responseText = await response.text();
-      let message = `Export fehlgeschlagen (${response.status}).`;
-      try {
-        const payload = responseText ? JSON.parse(responseText) : {};
-        message = payload.message || payload.error || message;
-      } catch (_) {
-        if (responseText) message = responseText;
-      }
-      throw new Error(message);
-    }
-
-    const disposition = response.headers.get("Content-Disposition") || "";
-    const fileName = disposition.match(/filename="?([^";]+)"?/i)?.[1] || `rc360-dialfire-${Date.now()}.csv`;
-    const exportedRows = Number(response.headers.get("X-Exported-Rows") || 0);
-    const skippedPhones = Number(response.headers.get("X-Skipped-Invalid-Phones") || 0);
-    const blob = await response.blob();
-    const downloadUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-
-    const skippedText = skippedPhones ? ` ${skippedPhones} Kontakt(e) ohne gültige Telefonnummer wurden ausgelassen.` : "";
-    showToast(`${exportedRows} Kontakt(e) für Dialfire exportiert.${skippedText}`, "success");
-  } catch (error) {
-    console.error("Dialfire CSV-Export:", error);
-    showToast(error.message || "Dialfire-CSV konnte nicht erstellt werden.", "error");
-  } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = originalText;
-    }
-  }
-}
-
 function renderPipeline() {
   const board = document.getElementById("pipelineBoard");
-  if (!board) return;
-  ensureRC360DialfireExportControls();
   const usesSalesCrm = usesSharedSalesCrm();
   const columns = usesSalesCrm
     ? ["analyzed", "email_sent", "email_opened", "bounced", "video_opened", "meeting", "won", "existing_customer", "no_interest", "lost"]
@@ -4027,28 +3353,6 @@ function renderDrawer(leadId) {
           allowfullscreen
         ></iframe>
       </div>
-      ${isBrand4SocialCompany() ? `
-        <div style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:10px;">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:7px;">Pitchlane-Link zum versendeten Video</div>
-          <div style="display:flex;gap:8px;align-items:center;">
-            <input
-              id="company2PitchlaneLink"
-              type="text"
-              value="${esc(displayVideoUrl)}"
-              readonly
-              aria-label="Pitchlane-Link zum versendeten Video"
-              style="min-width:0;flex:1;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);"
-              onclick="this.select()"
-            />
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              onclick="copyCompany2PitchlaneLink(document.getElementById('company2PitchlaneLink')?.value)"
-            >Link kopieren</button>
-          </div>
-          <a href="${esc(displayVideoUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:8px;font-size:12px;">Video in Pitchlane öffnen</a>
-        </div>
-      ` : ""}
       ${engagementHtml}
     `;
   } else {
@@ -4156,38 +3460,30 @@ function setupUI() {
     setText("userEmail", currentUser.email || "");
   }
 
-  // Eigene Discovery-Zielgruppen und erweiterte Filter nur für Company 1, 3 und 6.
-  if (usesImplisenseSerperDiscoveryScan()) {
+  // VF-Scan-Formular: erweiterte Felder nur für Company 3 einblenden
+  if (usesAdvancedManufacturingScan()) {
     injectVFScanFields();
   }
 }
 
 function injectVFScanFields() {
-  const industryOptions = isKopietzCompany()
-    ? [
-        "Social Media Agenturen",
-        "Webdesign Agenturen",
-        "Personaldienstleister",
-        "SEO Agenturen",
-        "Recruiting-Agenturen"
-      ]
-    : [
-        "Maschinenbau",
-        "Automotive / Zulieferer",
-        "Metallverarbeitung",
-        "Elektrotechnik",
-        "Kunststofftechnik",
-        "Logistik / Transport",
-        "Bauunternehmen",
-        "Handwerk / Handwerksbetrieb",
-        "Lebensmittelproduktion",
-        "Pharmaindustrie",
-        "Medizintechnik",
-        "IT-Dienstleister",
-        "Unternehmensberatung",
-        "Immobilien",
-        "Einzelhandel"
-      ];
+  const industryOptions = [
+    "Maschinenbau",
+    "Automotive / Zulieferer",
+    "Metallverarbeitung",
+    "Elektrotechnik",
+    "Kunststofftechnik",
+    "Logistik / Transport",
+    "Bauunternehmen",
+    "Handwerk / Handwerksbetrieb",
+    "Lebensmittelproduktion",
+    "Pharmaindustrie",
+    "Medizintechnik",
+    "IT-Dienstleister",
+    "Unternehmensberatung",
+    "Immobilien",
+    "Einzelhandel"
+  ];
   const regionOptions = [
     "Baden-Württemberg",
     "Bayern",
@@ -4240,14 +3536,10 @@ function injectVFScanFields() {
     current.replaceWith(select);
   };
 
-  const defaultIndustry = isKopietzCompany() ? "Social Media Agenturen" : "Maschinenbau";
-  const defaultMinEmployees = isViralityFilmsCompany() ? 51 : 1;
-  const defaultMaxEmployees = isViralityFilmsCompany() ? 200 : 100000;
-
-  replaceWithSelect("industryInput", industryOptions, defaultIndustry);
+  replaceWithSelect("industryInput", industryOptions, "Maschinenbau");
   replaceWithSelect("regionInput", regionOptions, "Bayern");
-  replaceWithSelect("vfMinEmpInput", minEmployeeOptions, defaultMinEmployees);
-  replaceWithSelect("vfMaxEmpInput", maxEmployeeOptions, defaultMaxEmployees);
+  replaceWithSelect("vfMinEmpInput", minEmployeeOptions, isRC360Company() ? 1 : 51);
+  replaceWithSelect("vfMaxEmpInput", maxEmployeeOptions, isRC360Company() ? 100000 : 200);
 
   const extRow = document.getElementById("vfScanExtended");
   if (extRow) extRow.classList.remove("hidden");
@@ -4265,18 +3557,14 @@ function injectVFScanFields() {
   const minLabel = document.querySelector("#vfMinEmpInput")?.closest(".form-group")?.querySelector("label");
   const maxLabel = document.querySelector("#vfMaxEmpInput")?.closest(".form-group")?.querySelector("label");
 
-  if (industryLabel) industryLabel.textContent = isKopietzCompany() ? "Zielgruppe" : "Branche";
+  if (industryLabel) industryLabel.textContent = "Branche";
   if (regionLabel) regionLabel.textContent = "Bundesland";
   if (leadLimitLabel) leadLimitLabel.textContent = "Anzahl Leads";
   if (minLabel) minLabel.textContent = "Mitarbeiter (von)";
   if (maxLabel) maxLabel.textContent = "Mitarbeiter (bis)";
 
   const scanSub = document.querySelector(".scan-card .card-sub");
-  if (scanSub) {
-    scanSub.textContent = isKopietzCompany()
-      ? "Zielgruppe und Bundesland auswählen, optional eine Stadt eingeben und passende Agenturen oder Personaldienstleister finden."
-      : "Branche und Bundesland auswählen, optional eine Stadt eingeben und passende Unternehmen finden.";
-  }
+  if (scanSub) scanSub.textContent = "Branche und Bundesland auswählen, optional eine Stadt eingeben und passende Unternehmen finden.";
 }
 
 function bindEvents() {
@@ -4327,41 +3615,16 @@ function bindEvents() {
   document.getElementById("k1StartCampaignBtn")?.addEventListener("click", startSelectedAnalysis);
   document.getElementById("clearSelectedAnalysisBtn")?.addEventListener("click", () => { selectedAnalysisLeadIds = []; renderLeadTable(); renderK1CampaignCockpit(); });
   document.getElementById("k1ChooseCsvBtn")?.addEventListener("click", () => document.getElementById("k1CsvFileInput")?.click());
-  document.getElementById("k1CsvFileInput")?.addEventListener("change", async event => {
+  document.getElementById("k1CsvFileInput")?.addEventListener("change", event => {
     k1SelectedCsvFile = event.target.files?.[0] || null;
     const nameEl = document.getElementById("k1UploadFileName");
     const metaEl = document.getElementById("k1UploadMeta");
     const statusEl = document.getElementById("k1UploadStatus");
     const importBtn = document.getElementById("k1ImportCsvBtn");
     if (nameEl) nameEl.textContent = k1SelectedCsvFile ? k1SelectedCsvFile.name : "CSV-Datei auswählen";
-    const validationError = validateK1CsvFile(k1SelectedCsvFile);
-
-    if (!k1SelectedCsvFile) {
-      if (metaEl) metaEl.textContent = "Unterstützt Komma-, Semikolon- und Tabulator-CSV mit Firmen oder Kontakten.";
-      if (statusEl) statusEl.textContent = "Noch keine Datei ausgewählt.";
-      if (importBtn) importBtn.disabled = true;
-      return;
-    }
-
-    if (validationError) {
-      if (metaEl) metaEl.textContent = `${Math.round(k1SelectedCsvFile.size / 1024)} KB`;
-      if (statusEl) statusEl.textContent = validationError;
-      if (importBtn) importBtn.disabled = true;
-      showToast(validationError, "error");
-      return;
-    }
-
-    try {
-      const inspection = inspectK1CsvText(await k1SelectedCsvFile.text());
-      if (metaEl) {
-        metaEl.textContent = `${Math.round(k1SelectedCsvFile.size / 1024)} KB · ${inspection.rowCount} Datensätze · ${inspection.columnCount} Spalten · ${inspection.delimiterLabel}-CSV`;
-      }
-      if (statusEl) statusEl.textContent = inspection.rowCount ? "Bereit zum Import." : "Die CSV enthält keine Datenzeilen.";
-      if (importBtn) importBtn.disabled = inspection.rowCount === 0;
-    } catch (error) {
-      if (statusEl) statusEl.textContent = `Datei konnte nicht gelesen werden: ${error.message}`;
-      if (importBtn) importBtn.disabled = true;
-    }
+    if (metaEl) metaEl.textContent = k1SelectedCsvFile ? `${Math.round(k1SelectedCsvFile.size / 1024)} KB bereit zum Import.` : "Unterstützt HubSpot-Export mit Kontakten, Firmen, Website, Branche und Status.";
+    if (statusEl) statusEl.textContent = k1SelectedCsvFile ? "Bereit zum Import." : "Noch keine Datei ausgewählt.";
+    if (importBtn) importBtn.disabled = !k1SelectedCsvFile;
   });
   document.getElementById("k1ImportCsvBtn")?.addEventListener("click", importK1CsvContacts);
 
