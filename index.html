@@ -339,6 +339,7 @@
               </div>
             </div>
             <div class="selected-analysis-actions">
+              <label id="isyAnalysisOnlyLabel" class="hidden"><input id="isyAnalysisOnlyInput" type="checkbox" checked /> Nur Analyse testen, ohne Video und Versand</label>
               <button type="button" class="btn btn-ghost btn-sm" id="clearSelectedAnalysisBtn">Auswahl zurücksetzen</button>
               <button type="button" class="btn btn-primary" id="startSelectedAnalysisBtn" disabled>Ausgewählte Leads analysieren</button>
             </div>
@@ -643,6 +644,11 @@
         <div class="detail-section">
           <h4>Marketing-Analyse</h4>
           <div id="dMarketingAnalysis" class="analysis-box">–</div>
+        </div>
+
+        <div class="detail-section hidden" id="isyWebsiteFindingsPanel">
+          <h4>Website-Auswertung nach Auswahlkatalog</h4>
+          <div id="isyWebsiteFindings" class="isy-findings"></div>
         </div>
 
         <div class="detail-section k1-only hidden" id="k1PersonalizationPanel">

@@ -18,7 +18,8 @@ const COMPANY_IDS = Object.freeze({
   BRAND4SOCIAL: 2,
   VIRALITYFILMS: 3,
   COMPANY4_RECRUITING: 4,
-  RC360: 6
+  RC360: 6,
+  ISY_MARKETING: 7
 });
 
 function getCurrentCompanyId() {
@@ -45,16 +46,20 @@ function isRC360Company() {
   return getCurrentCompanyId() === COMPANY_IDS.RC360;
 }
 
+function isISYMarketingCompany() {
+  return getCurrentCompanyId() === COMPANY_IDS.ISY_MARKETING;
+}
+
 function usesCompany1Crm() {
   return isKopietzCompany() || isRC360Company();
 }
 
 function usesAdvancedManufacturingScan() {
-  return isViralityFilmsCompany() || isRC360Company();
+  return isViralityFilmsCompany() || isRC360Company() || isISYMarketingCompany();
 }
 
 function usesSharedSalesCrm() {
-  return isKopietzCompany() || isViralityFilmsCompany() || isCompany4RecruitingCompany() || isRC360Company();
+  return isKopietzCompany() || isViralityFilmsCompany() || isCompany4RecruitingCompany() || isRC360Company() || isISYMarketingCompany();
 }
 
 const K1_PIPELINE_CRM_STATUSES = [
@@ -132,6 +137,16 @@ function getSelectedAnalysisPolicy() {
         "approved",
         "enriched"
       ]
+    };
+  }
+
+  if (isISYMarketingCompany()) {
+    return {
+      enabled: true,
+      key: "isy_marketing",
+      maxLeads: 50,
+      requiresCallApproval: false,
+      allowedStatuses: ["new", "no_email", "ready", "enriched", "contact_confirmed", "ready_for_analysis"]
     };
   }
 
@@ -677,18 +692,20 @@ async function startScan() {
   // Company 3 und Company 6 nutzen die erweiterten Scan-Parameter.
   if (usesAdvancedManufacturingScan()) {
     const city = (document.getElementById("vfCityInput")?.value || "").trim();
-    const minEmp = parseInt(document.getElementById("vfMinEmpInput")?.value, 10) || (isRC360Company() ? 1 : 51);
-    const maxEmp = parseInt(document.getElementById("vfMaxEmpInput")?.value, 10) || (isRC360Company() ? 100000 : 200);
+    const minEmp = parseInt(document.getElementById("vfMinEmpInput")?.value, 10) || (isViralityFilmsCompany() ? 51 : 1);
+    const maxEmp = parseInt(document.getElementById("vfMaxEmpInput")?.value, 10) || (isViralityFilmsCompany() ? 200 : 100000);
 
     if (minEmp > maxEmp) {
       showToast("Mitarbeiter (von) darf nicht größer als Mitarbeiter (bis) sein.", "error");
+      btn.disabled = false;
+      statusEl.classList.add("hidden");
       return;
     }
 
     if (city) scanBody.city = city;
     scanBody.min_employees = minEmp;
     scanBody.max_employees = maxEmp;
-    scanBody.source = isRC360Company() ? "implisense_serper" : "apollo_outscraper";
+    scanBody.source = isViralityFilmsCompany() ? "apollo_outscraper" : "implisense_serper";
   }
 
   try {
@@ -1456,6 +1473,8 @@ function applyCompanyBranding() {
   document.documentElement.classList.toggle("tenant-company-3", isViralityFilmsCompany());
   document.documentElement.classList.toggle("tenant-company-4", isCompany4RecruitingCompany());
   document.documentElement.classList.toggle("tenant-company-6", isRC360Company());
+  document.documentElement.classList.toggle("tenant-company-7", isISYMarketingCompany());
+  document.getElementById("isyAnalysisOnlyLabel")?.classList.toggle("hidden", !isISYMarketingCompany());
   document.documentElement.classList.toggle("company-k1-premium", isKopietzCompany());
   document.body?.classList.toggle("company-k1-premium", isKopietzCompany());
 
@@ -2402,7 +2421,10 @@ async function startSelectedAnalysis() {
     return;
   }
 
-  const confirmText = isCompany4RecruitingCompany()
+  const analysisOnly = isISYMarketingCompany() && document.getElementById("isyAnalysisOnlyInput")?.checked === true;
+  const confirmText = analysisOnly
+    ? "Die Analyse wird gespeichert. Pitchlane und Instantly werden für diesen Testlauf nicht gestartet."
+    : isCompany4RecruitingCompany()
     ? `Die ersten ${split.videoCount} Leads gehen mit Video in die Kampagne, weitere ${split.emailOnlyCount} ohne Video. Es werden nur Video-Credits verbraucht.`
     : usesAdvancedManufacturingScan()
       ? "Die Leads werden vollständig analysiert und an Pitchlane + Instantly übergeben."
@@ -2423,6 +2445,7 @@ async function startSelectedAnalysis() {
       method: "POST",
       body: JSON.stringify({
         lead_ids: selectedAnalysisLeadIds,
+        analysis_only: analysisOnly,
         requested_by: currentUser?.email || null,
         campaign_name: isKopietzCompany() ? (document.getElementById("k1CampaignNameInput")?.value || "").trim() : null,
         campaign_segment: isKopietzCompany() ? (document.getElementById("k1CampaignSegmentInput")?.value || "").trim() : null,
@@ -3462,6 +3485,13 @@ function renderDrawer(leadId) {
   document.getElementById("scoreTotal").style.width = `${total}%`;
   document.getElementById("scoreTotalNum").textContent = `${total}%`;
 
+  for (const id of ["scoreIG", "scoreAds", "scoreTotal"]) {
+    document.getElementById(id)?.closest(".score-item")?.classList.toggle("hidden", isISYMarketingCompany());
+  }
+  for (const id of ["dAdsStatus", "dAuditPotential", "dPriorityVal"]) {
+    document.getElementById(id)?.closest(".detail-row")?.classList.toggle("hidden", isISYMarketingCompany());
+  }
+
   setText("dAdsStatus", lead.ads_found ? `Aktiv (${lead.ads_active_count || 0} Ads)` : "Keine aktiven Ads");
   setText("dAuditPotential", total >= 70 ? "Hoch" : total >= 45 ? "Mittel" : "Niedrig");
   setText("dPriorityVal", lead.priority || "C");
@@ -3494,6 +3524,32 @@ function renderDrawer(leadId) {
   }
 
   setText("dMarketingAnalysis", lead.marketing_analysis || "Noch keine Analyse vorhanden.");
+  const isyPanel = document.getElementById("isyWebsiteFindingsPanel");
+  const isyFindings = document.getElementById("isyWebsiteFindings");
+  const isyAnalysis = lead.score_breakdown?.isy_website_analysis;
+  isyPanel?.classList.toggle("hidden", !isISYMarketingCompany());
+  if (isyFindings && isISYMarketingCompany()) {
+    const findings = Array.isArray(isyAnalysis?.findings) ? isyAnalysis.findings : [];
+    const strengths = Array.isArray(isyAnalysis?.confirmed_strengths) ? isyAnalysis.confirmed_strengths : [];
+    const issues = Array.isArray(isyAnalysis?.verified_issues) ? isyAnalysis.verified_issues : [];
+    const opportunities = Array.isArray(isyAnalysis?.review_opportunities) ? isyAnalysis.review_opportunities : [];
+    const summaryHtml = isyAnalysis ? `<div class="isy-audit-summary">
+      <p><strong>Verkaufsansatz:</strong> ${esc(isyAnalysis.sales_angle || "Noch keine belastbare Aussage.")}</p>
+      <p><strong>Belegte Stärken:</strong> ${strengths.length ? strengths.map(esc).join(" · ") : "Keine belegt"}</p>
+      <p><strong>Belegte Probleme:</strong> ${issues.length ? issues.map(x => esc(x.title || "Problem")).join(" · ") : "Keine belegt"}</p>
+      <p><strong>Offen zu prüfen:</strong> ${opportunities.length ? opportunities.map(x => esc(x.title || "Prüfung")).join(" · ") : "Keine weiteren Angaben"}</p>
+      <p><strong>Gesamtscore:</strong> ${isyAnalysis.score == null ? "Nicht belastbar ermittelbar" : `${esc(isyAnalysis.score)} / 100`}</p>
+    </div>` : "";
+    isyFindings.innerHTML = findings.length
+      ? summaryHtml + findings.map(f => {
+          const status = {good: "Gut", issue: "Handlungsbedarf", unknown: "Nicht beurteilbar", manual_review: "Manuell prüfen"}[f.status] || "Nicht beurteilbar";
+          const evidence = /^https?:\/\//i.test(String(f.evidence_url || ""))
+            ? `<a href="${esc(f.evidence_url)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>`
+            : "";
+          return `<div class="isy-finding"><strong>${esc(f.criterion || "Kriterium")}</strong><span>${esc(status)}</span><p>${esc(f.explanation || "")}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${f.recommendation ? `<p><b>Empfehlung:</b> ${esc(f.recommendation)}</p>` : ""}</div>`;
+        }).join("")
+      : '<div class="analysis-box">Noch keine Website-Auswertung vorhanden.</div>';
+  }
   renderK1PersonalizationPanel(lead);
 
   // CRM Tab
@@ -3665,8 +3721,8 @@ function injectVFScanFields() {
 
   replaceWithSelect("industryInput", industryOptions, "Maschinenbau");
   replaceWithSelect("regionInput", regionOptions, "Bayern");
-  replaceWithSelect("vfMinEmpInput", minEmployeeOptions, isRC360Company() ? 1 : 51);
-  replaceWithSelect("vfMaxEmpInput", maxEmployeeOptions, isRC360Company() ? 100000 : 200);
+  replaceWithSelect("vfMinEmpInput", minEmployeeOptions, isViralityFilmsCompany() ? 51 : 1);
+  replaceWithSelect("vfMaxEmpInput", maxEmployeeOptions, isViralityFilmsCompany() ? 200 : 100000);
 
   const extRow = document.getElementById("vfScanExtended");
   if (extRow) extRow.classList.remove("hidden");

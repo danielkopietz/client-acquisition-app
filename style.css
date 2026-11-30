@@ -1899,3 +1899,4 @@ html.company-k1-premium .report-row { padding: 12px 0; }
     border-radius: 16px !important;
   }
 }
+.isy-findings{display:grid;gap:10px}.isy-audit-summary{border:1px solid var(--border);border-radius:12px;padding:14px;background:#f3f7ff}.isy-audit-summary p{margin:0 0 8px;line-height:1.5}.isy-audit-summary p:last-child{margin-bottom:0}.isy-finding{border:1px solid var(--border);border-radius:12px;padding:12px;background:#fafafa}.isy-finding strong{display:block}.isy-finding span{display:inline-block;margin:6px 0;font-size:12px;font-weight:800;color:var(--accent)}.isy-finding p{margin:5px 0}.isy-finding small{display:block;color:var(--muted)}.isy-finding a{display:inline-block;margin-top:6px}
