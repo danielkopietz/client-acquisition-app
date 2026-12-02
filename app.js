@@ -165,10 +165,10 @@ function getLeadEmail(lead) {
   // Company 3 bearbeitet Kontaktdaten manuell im Dashboard.
   // Deshalb hat die manuelle E-Mail Vorrang vor automatisch gefundenen E-Mail-Feldern.
   if (usesCompany1Crm() || isViralityFilmsCompany()) {
-    return lead.email || lead.final_email || lead.findymail_email || "";
+    return lead.email || lead.final_email || lead.findymail_email || lead.imprint_email || "";
   }
 
-  return lead.final_email || lead.findymail_email || lead.email || "";
+  return lead.final_email || lead.findymail_email || lead.email || lead.imprint_email || "";
 }
 
 function getLeadContactPerson(lead) {
@@ -1531,6 +1531,20 @@ function setButtonText(selector, text) {
 }
 
 function applyTenantCopy() {
+  if (isISYMarketingCompany()) {
+    const headers = document.querySelectorAll(".leads-table thead th");
+    if (headers.length >= 10) {
+      headers[2].textContent = "Ansprechpartner";
+      headers[3].textContent = "Website-Scan";
+      headers[4].textContent = "Befunde";
+      headers[5].textContent = "Analyse";
+      headers[6].textContent = "Sales Potential";
+      headers[7].textContent = "Status";
+      headers[8].textContent = "Prio";
+    }
+    setButtonText('[data-filter="no-ads"]', "Website-Befunde");
+  }
+
   if (isRC360Company()) {
     document.querySelectorAll(".leads-table thead th").forEach(header => {
       const label = String(header.textContent || "").trim().toLowerCase();
@@ -2511,6 +2525,12 @@ function renderLeadTable() {
           />
         </td>` : "";
 
+    const isy = isISYMarketingCompany();
+    const isyAudit = l.score_breakdown?.isy_website_analysis || {};
+    const isyPages = Array.isArray(isyAudit.raw_sources?.pages) ? isyAudit.raw_sources.pages.length : 0;
+    const isyIssues = Array.isArray(isyAudit.verified_issues) ? isyAudit.verified_issues.length : 0;
+    const isyState = isyAudit.analysis_error ? "Prüfung offen" : (isyAudit.findings?.length ? "Ausgewertet" : "Noch offen");
+
     return `
       <tr onclick="openDrawer(${l.id})" class="${selectable ? "selectable-lead-row" : ""}">
         ${selectionCell}
@@ -2523,7 +2543,10 @@ function renderLeadTable() {
           <div class="td-contact">${esc(contact)}</div>
           <div class="td-email">${email ? `<a href="mailto:${esc(email)}" onclick="event.stopPropagation()">${esc(email)}</a>` : "–"}</div>
         </td>
-        ${isRC360Company() ? "" : `
+        ${isRC360Company() ? "" : isy ? `
+        <td><div class="td-contact">${isyPages ? `${isyPages} Seiten` : "–"}</div><div class="td-email">${l.website ? "Website-Scan" : "–"}</div></td>
+        <td><span class="badge ${isyIssues ? "badge-B" : "badge-A"}">${isyIssues ? `${isyIssues} Befund${isyIssues === 1 ? "" : "e"}` : "Keine belegt"}</span></td>
+        <td><span class="badge badge-C">${esc(isyState)}</span></td>` : `
         <td>${scoreCell(l.website_score || l.pagespeed_score || 0, "")}</td>
         <td>${l.instagram_found ? `${l.instagram_followers || 0} Follower` : '<span style="color:var(--muted)">–</span>'}</td>
         <td><span class="ads-badge ${l.ads_found ? "has-ads" : "no-ads"}">${l.ads_found ? "Aktiv" : "Keine Ads"}</span></td>`}
@@ -2670,7 +2693,9 @@ function filterLeads() {
       else if (activeQuickFilter === "email-ready") matchFilter = !!(l.final_email || l.findymail_email || l.email);
       else if (activeQuickFilter === "video-ready") matchFilter = l.video_status === "completed" || l.video_status === "ready" || !!l.video_url;
     } else if (activeQuickFilter === "a-only") matchFilter = l.priority === "A";
-    else if (activeQuickFilter === "no-ads") matchFilter = !l.ads_found;
+    else if (activeQuickFilter === "no-ads") matchFilter = isISYMarketingCompany()
+      ? (l.score_breakdown?.isy_website_analysis?.verified_issues || []).length > 0
+      : !l.ads_found;
     else if (activeQuickFilter === "email-ready") matchFilter = !!(l.final_email || l.findymail_email || l.email);
     else if (activeQuickFilter === "video-ready") matchFilter = l.video_status === "completed" || l.video_status === "ready" || !!l.video_url;
 
@@ -3425,7 +3450,7 @@ function renderDrawer(leadId) {
 
   // Readonly Spans immer befüllen (B4S sichtbar, VF versteckt via CSS)
   setText("dAnsp", isCompany4RecruitingCompany() ? company4ContactPerson : getLeadContactPerson(lead));
-  setText("dEmail", getLeadEmail(lead) || "–");
+  setText("dEmail", getLeadEmail(lead) || lead.imprint_email || "–");
   setText("dPhone", lead.phone || "–");
 
   if (originalManagingDirector) {
@@ -3447,7 +3472,10 @@ function renderDrawer(leadId) {
   setHTML("dWebsite", lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener noreferrer">${esc(lead.website)}</a>` : "–");
   setText("dCrmSync", getOutreachSyncLabel(lead));
 
-  const weaknesses = toCleanArray(lead.weakness_tags);
+  const isyAnalysisForLead = lead.score_breakdown?.isy_website_analysis || {};
+  const weaknesses = toCleanArray(lead.weakness_tags).length
+    ? toCleanArray(lead.weakness_tags)
+    : (isISYMarketingCompany() ? (isyAnalysisForLead.verified_issues || []).map(x => x.title).filter(Boolean) : []);
   const weaknessesEl = document.getElementById("dWeaknessTags");
   if (weaknessesEl) {
     weaknessesEl.innerHTML = weaknesses.length
@@ -3455,7 +3483,9 @@ function renderDrawer(leadId) {
       : '<span class="tag tag-muted">Keine Tags</span>';
   }
 
-  const services = toCleanArray(lead.recommended_services);
+  const services = toCleanArray(lead.recommended_services).length
+    ? toCleanArray(lead.recommended_services)
+    : (isISYMarketingCompany() ? (isyAnalysisForLead.review_opportunities || []).map(x => x.recommended_action || x.title).filter(Boolean) : []);
   const servicesEl = document.getElementById("dServiceTags");
   if (servicesEl) {
     servicesEl.innerHTML = services.length
@@ -3463,8 +3493,21 @@ function renderDrawer(leadId) {
       : '<span class="tag tag-muted">Keine Empfehlungen</span>';
   }
 
-  setText("dPitch", lead.final_sales_hook || lead.sales_hook || "–");
-  setText("dChannel", formatChannelLabel(lead.recommended_channel || "–"));
+  setText("dPitch", lead.final_sales_hook || lead.sales_hook || (isISYMarketingCompany() ? isyAnalysisForLead.sales_angle : "–") || "–");
+  setText("dChannel", formatChannelLabel(lead.recommended_channel || (isISYMarketingCompany() ? "Website-Audit" : "–")));
+
+  const isyScreens = document.getElementById("isyScreenshotGallery");
+  const isyRawScreens = lead.score_breakdown?.isy_website_analysis?.raw_sources?.screenshots;
+  if (isyScreens) {
+    const screens = Array.isArray(isyRawScreens) ? isyRawScreens.filter(s => s?.fileUrl || s?.screenshotUrl || s?.imageUrl) : [];
+    isyScreens.innerHTML = screens.length
+      ? screens.map((s, index) => {
+          const url = s.fileUrl || s.screenshotUrl || s.imageUrl;
+          const label = s.device || s.type || `Ansicht ${index + 1}`;
+          return `<figure class="isy-screenshot"><a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" loading="lazy" alt="Website-Screenshot ${esc(label)}" /></a><figcaption>${esc(label)} · Bildquelle aus dem Screenshot-Actor</figcaption></figure>`;
+        }).join("")
+      : '<div class="analysis-box">Noch keine Screenshot-URL im Analyseergebnis vorhanden.</div>';
+  }
 
   // Nur Brand4Social / Company 2: Recruiting-Signal aus Jobs-Daten darstellen.
   renderB4SRecruitingPanels(lead);
