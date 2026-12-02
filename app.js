@@ -1506,7 +1506,7 @@ function applyCompanyBranding() {
     ? (companyData.primary_color || "#0757b8")
     : companyData.primary_color;
   const secondaryColor = isISYMarketingCompany()
-    ? (companyData.secondary_color || "#ef3e2d")
+    ? "#0757b8"
     : companyData.secondary_color;
   if (primaryColor) document.documentElement.style.setProperty("--accent", primaryColor);
   if (secondaryColor) document.documentElement.style.setProperty("--accent-2", secondaryColor);

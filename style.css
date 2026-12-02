@@ -13,7 +13,7 @@ html.tenant-company-7 {
   --accent:#0757b8;
   --accent-hover:#064795;
   --accent-soft:#eaf2ff;
-  --accent-2:#ef3e2d;
+  --accent-2:#0757b8;
 }
 html.tenant-company-7 body {
   background:radial-gradient(circle at 20% 0%,rgba(7,87,184,.12),transparent 430px),linear-gradient(180deg,#f7f8fb,#eef1f6);
@@ -24,7 +24,7 @@ html.tenant-company-7 .sidebar:after {
 html.tenant-company-7 .nav-btn.active,
 html.tenant-company-7 .btn-primary,
 html.tenant-company-7 .btn-primary-action {
-  background:linear-gradient(135deg,#0757b8,#ef3e2d)!important;
+  background:#0757b8!important;
   border-color:#0757b8!important;
   box-shadow:0 14px 30px rgba(7,87,184,.24);
 }
