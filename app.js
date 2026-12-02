@@ -1499,16 +1499,17 @@ function applyCompanyBranding() {
   document.getElementById("creditsBar").style.width = `${pct}%`;
   document.getElementById("creditsSub").textContent = `${remaining} / ${total} Credits verfügbar`;
 
-  // Primärfarbe – falls das Unternehmen eine eigene Farbe hat
-  if (companyData.primary_color) {
-    document.documentElement.style.setProperty("--accent", companyData.primary_color);
-  }
-
-  // Sekundärfarbe (Gradient-Endwert) – falls gesetzt, sonst behält der
-  // CSS-Fallback den jeweiligen Tenant-Standard (z.B. Orange).
-  if (companyData.secondary_color) {
-    document.documentElement.style.setProperty("--accent-2", companyData.secondary_color);
-  }
+  // Company 7 hat einen sicheren ISY-Fallback. Gespeicherte Farben dürfen
+  // weiterhin aus der Company-Konfiguration kommen, leere/stale Werte führen
+  // dadurch nicht mehr zum generischen Orange-Theme.
+  const primaryColor = isISYMarketingCompany()
+    ? (companyData.primary_color || "#0757b8")
+    : companyData.primary_color;
+  const secondaryColor = isISYMarketingCompany()
+    ? (companyData.secondary_color || "#ef3e2d")
+    : companyData.secondary_color;
+  if (primaryColor) document.documentElement.style.setProperty("--accent", primaryColor);
+  if (secondaryColor) document.documentElement.style.setProperty("--accent-2", secondaryColor);
 
   // Logo
   if (companyData.logo_url) {
@@ -3693,7 +3694,19 @@ function setupUI() {
 }
 
 function injectVFScanFields() {
-  const industryOptions = [
+  const industryOptions = isISYMarketingCompany() ? [
+    "Handwerk / Handwerksbetrieb",
+    "Dachdecker",
+    "Elektrofachbetrieb",
+    "SHK / Sanitär-Heizung-Klima",
+    "Maler und Lackierer",
+    "Tischler / Schreiner",
+    "Zimmerer / Holzbau",
+    "Fensterbau",
+    "Metallbau",
+    "Garten- und Landschaftsbau",
+    "Bauunternehmen"
+  ] : [
     "Maschinenbau",
     "Automotive / Zulieferer",
     "Metallverarbeitung",
@@ -3762,7 +3775,7 @@ function injectVFScanFields() {
     current.replaceWith(select);
   };
 
-  replaceWithSelect("industryInput", industryOptions, "Maschinenbau");
+  replaceWithSelect("industryInput", industryOptions, isISYMarketingCompany() ? "Handwerk / Handwerksbetrieb" : "Maschinenbau");
   replaceWithSelect("regionInput", regionOptions, "Bayern");
   replaceWithSelect("vfMinEmpInput", minEmployeeOptions, isViralityFilmsCompany() ? 51 : 1);
   replaceWithSelect("vfMaxEmpInput", maxEmployeeOptions, isViralityFilmsCompany() ? 200 : 100000);
