@@ -2,7 +2,7 @@
 // KONFIGURATION – hier anpassen
 // ─────────────────────────────────────────────────────────────
 const CONFIG = {
-  AUTH0_DOMAIN: "dev-ompvmvxk02ucpm3p.us.auth0.com",
+  AUTH0_DOMAIN: "login.automatisierungen-ki.de",
   AUTH0_CLIENT_ID: "alAJW2uzmK4f55iAvRC3JhwMND0rbRUT",
   AUTH0_AUDIENCE: "https://api.automatisierungen-ki.de",
   API_BASE: "https://api.automatisierungen-ki.de",
