@@ -531,7 +531,7 @@
         <!-- STAMMDATEN mit inline Freigabe -->
         <input type="hidden" id="callCompanyName" />
         <div class="detail-grid">
-          <!-- Ansprechpartner: VF=editierbar, andere=readonly span -->
+          <!-- Ansprechpartner: für alle Sales-Companies editierbar -->
           <div class="detail-row">
             <span class="detail-label">Ansprechpartner</span>
             <span id="dAnsp" class="vf-hide">–</span>
@@ -539,13 +539,13 @@
           </div>
           <div class="detail-row"><span class="detail-label">Stadt</span><span id="dCity">–</span></div>
           <div class="detail-row"><span class="detail-label">Branche</span><span id="dIndustry">–</span></div>
-          <!-- E-Mail: VF=editierbar, andere=readonly span -->
+          <!-- E-Mail: für alle Sales-Companies editierbar -->
           <div class="detail-row">
             <span class="detail-label">E-Mail</span>
             <span id="dEmail" class="vf-hide">–</span>
             <input type="email" id="callEmail" class="inline-edit-field vf-show hidden" placeholder="–" style="border:none;border-bottom:1px solid var(--border);background:transparent;font-size:14px;font-weight:600;color:var(--text-1);text-align:right;padding:2px 4px;width:60%;outline:none;" />
           </div>
-          <!-- Telefon: VF=editierbar, andere=readonly span -->
+          <!-- Telefon: für alle Sales-Companies editierbar -->
           <div class="detail-row">
             <span class="detail-label">Telefon</span>
             <span id="dPhone" class="vf-hide">–</span>
@@ -648,6 +648,8 @@
 
         <div class="detail-section hidden" id="isyWebsiteFindingsPanel">
           <h4>Website-Auswertung nach Auswahlkatalog</h4>
+          <div id="isyAuditMetrics" class="analysis-box"></div>
+          <div id="isyGoogleData" class="analysis-box"></div>
           <div id="isyScreenshotGallery" class="isy-screenshot-gallery"></div>
           <div id="isyWebsiteFindings" class="isy-findings"></div>
         </div>

@@ -2,7 +2,7 @@
 // KONFIGURATION – hier anpassen
 // ─────────────────────────────────────────────────────────────
 const CONFIG = {
-  AUTH0_DOMAIN: "login.automatisierungen-ki.de",
+  AUTH0_DOMAIN: "dev-ompvmvxk02ucpm3p.us.auth0.com",
   AUTH0_CLIENT_ID: "alAJW2uzmK4f55iAvRC3JhwMND0rbRUT",
   AUTH0_AUDIENCE: "https://api.automatisierungen-ki.de",
   API_BASE: "https://api.automatisierungen-ki.de",
@@ -48,6 +48,29 @@ function isRC360Company() {
 
 function isISYMarketingCompany() {
   return getCurrentCompanyId() === COMPANY_IDS.ISY_MARKETING;
+}
+
+// WF02 stores the canonical audit below score_breakdown.isy_website_analysis.
+// Keep a backward-compatible fallback for runs created before the migration.
+function getIsyWebsiteAnalysis(lead) {
+  const value = lead?.score_breakdown?.isy_website_analysis ?? lead?.score_breakdown;
+  return value && typeof value === "object" ? value : {};
+}
+
+function getFindingLabel(status) {
+  return ({
+    pass: "Gut",
+    good: "Gut",
+    fail: "Handlungsbedarf",
+    issue: "Handlungsbedarf",
+    partial: "Teilweise",
+    unknown: "Nicht beurteilbar",
+    manual_review: "Manuell prüfen"
+  })[String(status || "").toLowerCase()] || "Nicht beurteilbar";
+}
+
+function findingText(item, fallback = "") {
+  return item?.explanation || item?.evidence || item?.business_impact || fallback;
 }
 
 function usesCompany1Crm() {
@@ -2527,7 +2550,7 @@ function renderLeadTable() {
         </td>` : "";
 
     const isy = isISYMarketingCompany();
-    const isyAudit = l.score_breakdown?.isy_website_analysis || {};
+    const isyAudit = getIsyWebsiteAnalysis(l);
     const isyPages = Array.isArray(isyAudit.raw_sources?.pages) ? isyAudit.raw_sources.pages.length : 0;
     const isyIssues = Array.isArray(isyAudit.verified_issues) ? isyAudit.verified_issues.length : 0;
     const isyState = isyAudit.analysis_error ? "Prüfung offen" : (isyAudit.findings?.length ? "Ausgewertet" : "Noch offen");
@@ -2695,7 +2718,7 @@ function filterLeads() {
       else if (activeQuickFilter === "video-ready") matchFilter = l.video_status === "completed" || l.video_status === "ready" || !!l.video_url;
     } else if (activeQuickFilter === "a-only") matchFilter = l.priority === "A";
     else if (activeQuickFilter === "no-ads") matchFilter = isISYMarketingCompany()
-      ? (l.score_breakdown?.isy_website_analysis?.verified_issues || []).length > 0
+      ? (getIsyWebsiteAnalysis(l).verified_issues || []).length > 0
       : !l.ads_found;
     else if (activeQuickFilter === "email-ready") matchFilter = !!(l.final_email || l.findymail_email || l.email);
     else if (activeQuickFilter === "video-ready") matchFilter = l.video_status === "completed" || l.video_status === "ready" || !!l.video_url;
@@ -3430,10 +3453,11 @@ function renderDrawer(leadId) {
 
   // VF-spezifische UI-Elemente ein/ausblenden
   const isVFCompany = usesCompany1Crm() || isViralityFilmsCompany();
+  const canEditContactData = isVFCompany || isISYMarketingCompany();
 
   // Telefonische Freigabe Box
   const vfSection = document.getElementById("vfCallApprovalSection");
-  if (vfSection) vfSection.classList.toggle("hidden", !isVFCompany);
+  if (vfSection) vfSection.classList.toggle("hidden", !isVFCompany && !isISYMarketingCompany());
   syncCompany3ResendButton(lead);
   syncDialfireCallButton(lead);
 
@@ -3445,9 +3469,18 @@ function renderDrawer(leadId) {
     callApprovalState.textContent = lead.call_notes ? "Dokumentiert" : "Optional";
   }
 
+  // Company 7 needs editable contact data, but not the VF telephone-consent workflow.
+  if (isISYMarketingCompany()) {
+    ["callApprovedLabel", "callApprovalState", "callNotes", "disqualifyBtn", "disqualifyState"].forEach(id => {
+      document.getElementById(id)?.classList.add("hidden");
+    });
+    const saveButton = document.getElementById("saveCallApprovalBtn");
+    if (saveButton) saveButton.textContent = "Kontaktdaten speichern";
+  }
+
   // Editierbare Felder (VF/K1) vs. readonly Spans (andere)
-  document.querySelectorAll(".vf-show").forEach(el => el.classList.toggle("hidden", !isVFCompany));
-  document.querySelectorAll(".vf-hide").forEach(el => el.classList.toggle("hidden", isVFCompany));
+  document.querySelectorAll(".vf-show").forEach(el => el.classList.toggle("hidden", !canEditContactData));
+  document.querySelectorAll(".vf-hide").forEach(el => el.classList.toggle("hidden", canEditContactData));
 
   // Readonly Spans immer befüllen (B4S sichtbar, VF versteckt via CSS)
   setText("dAnsp", isCompany4RecruitingCompany() ? company4ContactPerson : getLeadContactPerson(lead));
@@ -3473,10 +3506,10 @@ function renderDrawer(leadId) {
   setHTML("dWebsite", lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener noreferrer">${esc(lead.website)}</a>` : "–");
   setText("dCrmSync", getOutreachSyncLabel(lead));
 
-  const isyAnalysisForLead = lead.score_breakdown?.isy_website_analysis || {};
+  const isyAnalysisForLead = getIsyWebsiteAnalysis(lead);
   const weaknesses = toCleanArray(lead.weakness_tags).length
     ? toCleanArray(lead.weakness_tags)
-    : (isISYMarketingCompany() ? (isyAnalysisForLead.verified_issues || []).map(x => x.title).filter(Boolean) : []);
+    : (isISYMarketingCompany() ? (isyAnalysisForLead.verified_issues || []).map(x => x.title || x.criterion || x.evidence).filter(Boolean) : []);
   const weaknessesEl = document.getElementById("dWeaknessTags");
   if (weaknessesEl) {
     weaknessesEl.innerHTML = weaknesses.length
@@ -3486,7 +3519,7 @@ function renderDrawer(leadId) {
 
   const services = toCleanArray(lead.recommended_services).length
     ? toCleanArray(lead.recommended_services)
-    : (isISYMarketingCompany() ? (isyAnalysisForLead.review_opportunities || []).map(x => x.recommended_action || x.title).filter(Boolean) : []);
+    : (isISYMarketingCompany() ? (isyAnalysisForLead.review_opportunities || []).map(x => x.recommended_action || x.recommendation || x.title || x.criterion).filter(Boolean) : []);
   const servicesEl = document.getElementById("dServiceTags");
   if (servicesEl) {
     servicesEl.innerHTML = services.length
@@ -3498,7 +3531,7 @@ function renderDrawer(leadId) {
   setText("dChannel", formatChannelLabel(lead.recommended_channel || (isISYMarketingCompany() ? "Website-Audit" : "–")));
 
   const isyScreens = document.getElementById("isyScreenshotGallery");
-  const isyRawScreens = lead.score_breakdown?.isy_website_analysis?.raw_sources?.screenshots;
+  const isyRawScreens = isyAnalysisForLead.raw_sources?.screenshots || isyAnalysisForLead.screenshots;
   if (isyScreens) {
     const screens = Array.isArray(isyRawScreens) ? isyRawScreens.filter(s => s?.fileUrl || s?.screenshotUrl || s?.imageUrl) : [];
     isyScreens.innerHTML = screens.length
@@ -3515,7 +3548,10 @@ function renderDrawer(leadId) {
   renderCompany4JobAnalysisPanel(lead);
 
   // Analyse Tab
-  const ws = Number(lead.website_score ?? lead.pagespeed_score ?? lead.mobile_score ?? 0);
+  const measuredPageSpeed = Number.isFinite(Number(isyAnalysisForLead.raw_sources?.pagespeed?.performance))
+    ? Math.round(Number(isyAnalysisForLead.raw_sources.pagespeed.performance) * 100)
+    : Number(lead.pagespeed_score ?? lead.mobile_score ?? 0);
+  const ws = Math.max(0, Math.min(100, measuredPageSpeed));
   const igs = Number(lead.instagram_score || 0);
   const ads = Number(lead.ads_score || 0);
   const total = Number(lead.opportunity_score || 0);
@@ -3567,11 +3603,27 @@ function renderDrawer(leadId) {
     `;
   }
 
-  setText("dMarketingAnalysis", lead.marketing_analysis || "Noch keine Analyse vorhanden.");
+  const readableMarketingAnalysis = isyAnalysisForLead.summary || lead.audit_summary || lead.marketing_analysis || "Noch keine Analyse vorhanden.";
+  setText("dMarketingAnalysis", readableMarketingAnalysis);
   const isyPanel = document.getElementById("isyWebsiteFindingsPanel");
   const isyFindings = document.getElementById("isyWebsiteFindings");
-  const isyAnalysis = lead.score_breakdown?.isy_website_analysis;
+  const isyAnalysis = getIsyWebsiteAnalysis(lead);
   isyPanel?.classList.toggle("hidden", !isISYMarketingCompany());
+  const metricsEl = document.getElementById("isyAuditMetrics");
+  const googleEl = document.getElementById("isyGoogleData");
+  if (metricsEl && isISYMarketingCompany()) {
+    const ps = isyAnalysis.raw_sources?.pagespeed || {};
+    const pct = value => value == null || value === "" ? "–" : `${Math.round(Number(value) * (Number(value) <= 1 ? 100 : 1))}%`;
+    metricsEl.innerHTML = `<strong>Messwerte</strong><div class="metric-grid"><span>PageSpeed Mobile: <b>${esc(pct(ps.performance))}</b></span><span>SEO: <b>${esc(pct(ps.seo))}</b></span><span>Barrierefreiheit: <b>${esc(pct(ps.accessibility))}</b></span><span>Analysierte Seiten: <b>${esc(String((isyAnalysis.raw_sources?.pages || []).length))}</b></span></div>`;
+  }
+  if (googleEl && isISYMarketingCompany()) {
+    const maps = Array.isArray(isyAnalysis.raw_sources?.googleMaps) ? isyAnalysis.raw_sources.googleMaps[0] : null;
+    const reviews = Array.isArray(isyAnalysis.raw_sources?.googleReviews) ? isyAnalysis.raw_sources.googleReviews[0] : null;
+    const g = maps || reviews;
+    googleEl.innerHTML = g
+      ? `<strong>Google / Local SEO</strong><div class="metric-grid"><span>Unternehmen: <b>${esc(g.title || g.name || lead.lead_name || "–")}</b></span><span>Bewertung: <b>${esc(String(g.rating ?? "–"))}</b></span><span>Bewertungen: <b>${esc(String(g.reviewsCount ?? g.reviews ?? "–"))}</b></span><span>Telefon: <b>${esc(g.phone || lead.phone || "–")}</b></span><span>Website: <b>${esc(g.website || lead.website || "–")}</b></span></div>`
+      : "<strong>Google / Local SEO</strong><p>Keine verifizierbaren Google-Daten vorhanden.</p>";
+  }
   if (isyFindings && isISYMarketingCompany()) {
     const findings = Array.isArray(isyAnalysis?.findings) ? isyAnalysis.findings : [];
     const strengths = Array.isArray(isyAnalysis?.confirmed_strengths) ? isyAnalysis.confirmed_strengths : [];
@@ -3580,17 +3632,18 @@ function renderDrawer(leadId) {
     const summaryHtml = isyAnalysis ? `<div class="isy-audit-summary">
       <p><strong>Verkaufsansatz:</strong> ${esc(isyAnalysis.sales_angle || "Noch keine belastbare Aussage.")}</p>
       <p><strong>Belegte Stärken:</strong> ${strengths.length ? strengths.map(esc).join(" · ") : "Keine belegt"}</p>
-      <p><strong>Belegte Probleme:</strong> ${issues.length ? issues.map(x => esc(x.title || "Problem")).join(" · ") : "Keine belegt"}</p>
-      <p><strong>Offen zu prüfen:</strong> ${opportunities.length ? opportunities.map(x => esc(x.title || "Prüfung")).join(" · ") : "Keine weiteren Angaben"}</p>
+      <p><strong>Belegte Probleme:</strong> ${issues.length ? issues.map(x => esc(x.title || x.criterion || "Problem")).join(" · ") : "Keine belegt"}</p>
+      <p><strong>Offen zu prüfen:</strong> ${opportunities.length ? opportunities.map(x => esc(x.title || x.criterion || x.recommended_action || "Prüfung")).join(" · ") : "Keine weiteren Angaben"}</p>
       <p><strong>Gesamtscore:</strong> ${isyAnalysis.score == null ? "Nicht belastbar ermittelbar" : `${esc(isyAnalysis.score)} / 100`}</p>
     </div>` : "";
     isyFindings.innerHTML = findings.length
       ? summaryHtml + findings.map(f => {
-          const status = {good: "Gut", issue: "Handlungsbedarf", unknown: "Nicht beurteilbar", manual_review: "Manuell prüfen"}[f.status] || "Nicht beurteilbar";
+          const status = getFindingLabel(f.status);
           const evidence = /^https?:\/\//i.test(String(f.evidence_url || ""))
             ? `<a href="${esc(f.evidence_url)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>`
             : "";
-          return `<div class="isy-finding"><strong>${esc(f.criterion || "Kriterium")}</strong><span>${esc(status)}</span><p>${esc(f.explanation || "")}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${f.recommendation ? `<p><b>Empfehlung:</b> ${esc(f.recommendation)}</p>` : ""}</div>`;
+          const recommendation = f.recommended_action || f.recommendation || "";
+          return `<div class="isy-finding"><strong>${esc(f.criterion || f.title || "Kriterium")}</strong><span>${esc(status)}</span><p>${esc(findingText(f))}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${recommendation ? `<p><b>Empfehlung:</b> ${esc(recommendation)}</p>` : ""}</div>`;
         }).join("")
       : '<div class="analysis-box">Noch keine Website-Auswertung vorhanden.</div>';
   }
