@@ -53,8 +53,17 @@ function isISYMarketingCompany() {
 // WF02 stores the canonical audit below score_breakdown.isy_website_analysis.
 // Keep a backward-compatible fallback for runs created before the migration.
 function getIsyWebsiteAnalysis(lead) {
-  const value = lead?.score_breakdown?.isy_website_analysis ?? lead?.score_breakdown;
-  return value && typeof value === "object" ? value : {};
+  const parse = value => {
+    if (value && typeof value === "object") return value;
+    if (typeof value !== "string") return null;
+    try { return JSON.parse(value); } catch (_) { return null; }
+  };
+  const breakdown = parse(lead?.score_breakdown);
+  const nested = breakdown?.isy_website_analysis ?? breakdown;
+  if (nested && typeof nested === "object" && (nested.summary || nested.findings || nested.company_profile)) return nested;
+  const marketing = parse(lead?.marketing_analysis);
+  const marketingNested = marketing?.isy_website_analysis ?? marketing;
+  return marketingNested && typeof marketingNested === "object" ? marketingNested : {};
 }
 
 function getFindingLabel(status) {
@@ -3617,7 +3626,8 @@ function renderDrawer(leadId) {
     `;
   }
 
-  const readableMarketingAnalysis = isyAnalysisForLead.summary || lead.audit_summary || lead.marketing_analysis || "Noch keine Analyse vorhanden.";
+  const rawMarketing = typeof lead.marketing_analysis === "string" && lead.marketing_analysis.trim().startsWith("{") ? "" : lead.marketing_analysis;
+  const readableMarketingAnalysis = isyAnalysisForLead.summary || lead.audit_summary || rawMarketing || "Noch keine Analyse vorhanden.";
   setText("dMarketingAnalysis", readableMarketingAnalysis);
   const isyPanel = document.getElementById("isyWebsiteFindingsPanel");
   const isyFindings = document.getElementById("isyWebsiteFindings");
