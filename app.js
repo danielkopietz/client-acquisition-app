@@ -69,8 +69,22 @@ function getFindingLabel(status) {
   })[String(status || "").toLowerCase()] || "Nicht beurteilbar";
 }
 
+function getFindingDisplayStatus(finding) {
+  const raw = String(finding?.status || "").toLowerCase();
+  if (raw === "unknown" && String(finding?.evidence || finding?.explanation || "").trim()) {
+    return "Beleg vorhanden";
+  }
+  return getFindingLabel(raw);
+}
+
 function findingText(item, fallback = "") {
   return item?.explanation || item?.evidence || item?.business_impact || fallback;
+}
+
+function analysisBulletText(item, fallback = "") {
+  if (typeof item === "string") return item.trim();
+  if (!item || typeof item !== "object") return fallback;
+  return String(item.title || item.summary || item.criterion || item.recommended_action || item.evidence || fallback).trim();
 }
 
 function usesCompany1Crm() {
@@ -3630,21 +3644,30 @@ function renderDrawer(leadId) {
     const issues = Array.isArray(isyAnalysis?.verified_issues) ? isyAnalysis.verified_issues : [];
     const opportunities = Array.isArray(isyAnalysis?.review_opportunities) ? isyAnalysis.review_opportunities : [];
     const summaryHtml = isyAnalysis ? `<div class="isy-audit-summary">
+      ${isyAnalysis.summary ? `<p><strong>Kurzfazit:</strong> ${esc(String(isyAnalysis.summary).slice(0, 650))}</p>` : ""}
       <p><strong>Verkaufsansatz:</strong> ${esc(isyAnalysis.sales_angle || "Noch keine belastbare Aussage.")}</p>
-      <p><strong>Belegte Stärken:</strong> ${strengths.length ? strengths.map(esc).join(" · ") : "Keine belegt"}</p>
-      <p><strong>Belegte Probleme:</strong> ${issues.length ? issues.map(x => esc(x.title || x.criterion || "Problem")).join(" · ") : "Keine belegt"}</p>
-      <p><strong>Offen zu prüfen:</strong> ${opportunities.length ? opportunities.map(x => esc(x.title || x.criterion || x.recommended_action || "Prüfung")).join(" · ") : "Keine weiteren Angaben"}</p>
+      <p><strong>Stärken:</strong> ${strengths.length ? strengths.slice(0, 5).map(x => esc(analysisBulletText(x))).join(" · ") : "Keine belegt"}</p>
+      <p><strong>Probleme:</strong> ${issues.length ? issues.slice(0, 5).map(x => esc(analysisBulletText(x, "Belegtes Problem"))).join(" · ") : "Keine belegt"}</p>
+      <p><strong>Offen:</strong> ${opportunities.length ? opportunities.slice(0, 4).map(x => esc(analysisBulletText(x, "Manuelle Prüfung"))).join(" · ") : "Keine weiteren Angaben"}</p>
       <p><strong>Gesamtscore:</strong> ${isyAnalysis.score == null ? "Nicht belastbar ermittelbar" : `${esc(isyAnalysis.score)} / 100`}</p>
     </div>` : "";
-    isyFindings.innerHTML = findings.length
-      ? summaryHtml + findings.map(f => {
-          const status = getFindingLabel(f.status);
+    const visibleFindings = findings.filter(f => {
+      const status = String(f?.status || "").toLowerCase();
+      return status !== "unknown" || String(f?.evidence || f?.explanation || "").trim();
+    });
+    const openCount = findings.length - visibleFindings.length;
+    const openHtml = openCount > 0
+      ? `<div class="analysis-box">${openCount} weitere Kriterien sind noch nicht belastbar geprüft und bleiben zur manuellen Prüfung offen.</div>`
+      : "";
+    isyFindings.innerHTML = visibleFindings.length
+      ? summaryHtml + visibleFindings.map(f => {
+          const status = getFindingDisplayStatus(f);
           const evidence = /^https?:\/\//i.test(String(f.evidence_url || ""))
             ? `<a href="${esc(f.evidence_url)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>`
             : "";
           const recommendation = f.recommended_action || f.recommendation || "";
           return `<div class="isy-finding"><strong>${esc(f.criterion || f.title || "Kriterium")}</strong><span>${esc(status)}</span><p>${esc(findingText(f))}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${recommendation ? `<p><b>Empfehlung:</b> ${esc(recommendation)}</p>` : ""}</div>`;
-        }).join("")
+        }).join("") + openHtml
       : '<div class="analysis-box">Noch keine Website-Auswertung vorhanden.</div>';
   }
   renderK1PersonalizationPanel(lead);
