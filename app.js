@@ -3648,11 +3648,23 @@ function renderDrawer(leadId) {
   const isyAnalysis = getIsyWebsiteAnalysis(lead);
   isyPanel?.classList.toggle("hidden", !isISYMarketingCompany());
   const metricsEl = document.getElementById("isyAuditMetrics");
+  const technicalEl = document.getElementById("isyTechnicalData");
   const googleEl = document.getElementById("isyGoogleData");
   if (metricsEl && isISYMarketingCompany()) {
     const ps = isyAnalysis.raw_sources?.pagespeed || {};
     const pct = value => value == null || value === "" ? "–" : `${Math.round(Number(value) * (Number(value) <= 1 ? 100 : 1))}%`;
     metricsEl.innerHTML = `<strong>Messwerte</strong><div class="metric-grid"><span>PageSpeed Mobile: <b>${esc(pct(ps.performance))}</b></span><span>SEO: <b>${esc(pct(ps.seo))}</b></span><span>Barrierefreiheit: <b>${esc(pct(ps.accessibility))}</b></span><span>Analysierte Seiten: <b>${esc(String((isyAnalysis.raw_sources?.pages || []).length))}</b></span></div>`;
+  }
+  if (technicalEl && isISYMarketingCompany()) {
+    const raw = isyAnalysis.raw_sources || {};
+    const stackRows = Array.isArray(raw.techStack) ? raw.techStack : [];
+    const names = [...new Set(stackRows.flatMap(row => {
+      const values = [row?.name, row?.technology, row?.product, ...(Array.isArray(row?.technologies) ? row.technologies : []), ...(Array.isArray(row?.detectedTechnologies) ? row.detectedTechnologies : [])];
+      return values.map(value => typeof value === "string" ? value : value?.name || value?.technology || value?.title).filter(Boolean);
+    }).map(String))].slice(0, 12);
+    const auditRows = Array.isArray(raw.technicalAudit) ? raw.technicalAudit : [];
+    const issueCount = auditRows.reduce((n, row) => n + Number(row?.issuesCount || row?.issues?.length || row?.errors?.length || 0), 0);
+    technicalEl.innerHTML = `<strong>Technik &amp; HTML</strong><div class="metric-grid"><span>System/CMS: <b>${esc(names.length ? names.join(", ") : "Nicht erkannt")}</b></span><span>SEO-Audit-Seiten: <b>${esc(String(auditRows.length))}</b></span><span>Technische Hinweise: <b>${esc(String(issueCount || "Keine Angabe"))}</b></span></div>`;
   }
   if (googleEl && isISYMarketingCompany()) {
     const maps = Array.isArray(isyAnalysis.raw_sources?.googleMaps) ? isyAnalysis.raw_sources.googleMaps[0] : null;
