@@ -86,6 +86,20 @@ function getFindingDisplayStatus(finding) {
   return getFindingLabel(raw);
 }
 
+function getFindingSignal(finding) {
+  const status = String(finding?.status || "").toLowerCase();
+  if (["pass", "good"].includes(status)) return "green";
+  if (["fail", "issue"].includes(status)) return "red";
+  return "yellow";
+}
+
+function getAuditGrade(counts, total) {
+  const quality = total ? (counts.green + counts.yellow * 0.5) / total : 0;
+  if (quality >= 0.8 && counts.red === 0) return "A";
+  if (quality >= 0.6) return "B";
+  return "C";
+}
+
 function findingText(item, fallback = "") {
   return item?.explanation || item?.evidence || item?.business_impact || fallback;
 }
@@ -3653,7 +3667,13 @@ function renderDrawer(leadId) {
     const strengths = Array.isArray(isyAnalysis?.confirmed_strengths) ? isyAnalysis.confirmed_strengths : [];
     const issues = Array.isArray(isyAnalysis?.verified_issues) ? isyAnalysis.verified_issues : [];
     const opportunities = Array.isArray(isyAnalysis?.review_opportunities) ? isyAnalysis.review_opportunities : [];
+    const counts = findings.reduce((acc, f) => { acc[getFindingSignal(f)] += 1; return acc; }, {green: 0, yellow: 0, red: 0});
+    const grade = getAuditGrade(counts, findings.length);
+    const gradeLabel = grade === "A" ? "A-Lead" : grade === "B" ? "B-Lead" : "C-Lead";
+    const drawerPriority = document.getElementById("drawerPriority");
+    if (drawerPriority) { drawerPriority.className = `badge badge-priority badge-${grade.toLowerCase()}`; drawerPriority.textContent = gradeLabel; }
     const summaryHtml = isyAnalysis ? `<div class="isy-audit-summary">
+      <div class="isy-traffic-summary"><strong>Gesamtübersicht</strong><span class="traffic green">● ${counts.green} Gut</span><span class="traffic yellow">● ${counts.yellow} Handlungsbedarf</span><span class="traffic red">● ${counts.red} Schlecht</span><span class="traffic grade">${gradeLabel}</span></div>
       ${isyAnalysis.summary ? `<p><strong>Kurzfazit:</strong> ${esc(String(isyAnalysis.summary).slice(0, 650))}</p>` : ""}
       <p><strong>Verkaufsansatz:</strong> ${esc(isyAnalysis.sales_angle || "Noch keine belastbare Aussage.")}</p>
       <p><strong>Stärken:</strong> ${strengths.length ? strengths.slice(0, 5).map(x => esc(analysisBulletText(x))).join(" · ") : "Keine belegt"}</p>
@@ -3676,7 +3696,8 @@ function renderDrawer(leadId) {
             ? `<a href="${esc(f.evidence_url)}" target="_blank" rel="noopener noreferrer">Quelle öffnen</a>`
             : "";
           const recommendation = f.recommended_action || f.recommendation || "";
-          return `<div class="isy-finding"><strong>${esc(f.criterion || f.title || "Kriterium")}</strong><span>${esc(status)}</span><p>${esc(findingText(f))}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${recommendation ? `<p><b>Empfehlung:</b> ${esc(recommendation)}</p>` : ""}</div>`;
+          const signal = getFindingSignal(f);
+          return `<div class="isy-finding signal-${signal}"><strong>${esc(f.criterion || f.title || "Kriterium")}</strong><span class="finding-status ${signal}">${esc(status)}</span><p>${esc(findingText(f))}</p>${f.evidence ? `<small>${esc(f.evidence)}</small>` : ""}${evidence}${recommendation ? `<p><b>Empfehlung:</b> ${esc(recommendation)}</p>` : ""}</div>`;
         }).join("") + openHtml
       : '<div class="analysis-box">Noch keine Website-Auswertung vorhanden.</div>';
   }
