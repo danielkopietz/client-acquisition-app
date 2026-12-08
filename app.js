@@ -2421,7 +2421,7 @@ function renderK1PersonalizationPanel(lead) {
 let k1SelectedCsvFile = null;
 
 async function importK1CsvContacts() {
-  if (!isKopietzCompany()) return;
+  if (!isKopietzCompany() && !isISYMarketingCompany()) return;
   const file = k1SelectedCsvFile || document.getElementById("k1CsvFileInput")?.files?.[0];
   const statusEl = document.getElementById("k1UploadStatus");
   const button = document.getElementById("k1ImportCsvBtn");
@@ -2446,7 +2446,7 @@ async function importK1CsvContacts() {
     const updated = Number(result.updated || 0);
     const valid = Number(result.valid_contacts || result.valid_count || 0);
     if (statusEl) statusEl.textContent = `Import abgeschlossen: ${inserted} neu, ${updated} aktualisiert, ${valid} gültig.`;
-    showToast("CSV-Kontakte wurden importiert.", "success");
+    showToast(isISYMarketingCompany() ? "Leads wurden importiert und zur manuellen Analyse bereitgestellt." : "CSV-Kontakte wurden importiert.", "success");
     addActivity("CSV importiert", `${inserted} neue und ${updated} aktualisierte Kontakte für ${listName}.`);
     await Promise.all([loadStats(), loadLeads()]);
   } catch (error) {
@@ -2458,7 +2458,7 @@ async function importK1CsvContacts() {
 }
 
 function syncK1UploadUi() {
-  const show = isKopietzCompany();
+  const show = isKopietzCompany() || isISYMarketingCompany();
   document.querySelectorAll(".k1-only").forEach(el => el.classList.toggle("hidden", !show));
   const card = document.getElementById("k1UploadCard");
   if (card) card.classList.toggle("hidden", !show);
