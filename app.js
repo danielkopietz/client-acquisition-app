@@ -259,24 +259,34 @@ function displayEmail(value) {
 function polishIsyAuditPanels(lead, analysis) {
   if (!isISYMarketingCompany() || !analysis) return;
   const raw = analysis.raw_sources || {};
+  // Website-QA is the authoritative audit source. Older runs only populated
+  // `pagespeed`, so keep that as a fallback for backwards compatibility.
+  const qa = Array.isArray(raw.websiteQa) ? (raw.websiteQa[0] || {}) : (raw.websiteQa || {});
   const metric = (label, value, note = "") => `<div class="premium-metric"><span>${esc(label)}</span><strong>${esc(displayValue(value))}</strong>${note ? `<small>${esc(note)}</small>` : ""}</div>`;
   const ps = raw.pagespeed || {};
+  const performance = qa.performanceScore ?? ps.performance;
+  const seoScore = qa.seoScore ?? ps.seo;
+  const accessibility = qa.accessibilityScore ?? ps.accessibility;
+  const pageCount = (Array.isArray(raw.pages) && raw.pages.length) || Number(qa.pagesChecked) || 0;
   const pct = value => value == null || value === "" ? "Nicht verfügbar" : `${Math.round(Number(value) * (Number(value) <= 1 ? 100 : 1))}%`;
   const metricsEl = document.getElementById("isyAuditMetrics");
-  if (metricsEl) metricsEl.innerHTML = `<div class="section-heading"><strong>Messwerte</strong><span class="source-badge">Automatisch geprüft</span></div><div class="metric-grid premium-metric-grid">${metric("PageSpeed Mobile", pct(ps.performance), "Google Lighthouse")}${metric("SEO", pct(ps.seo), "Lighthouse")}${metric("Barrierefreiheit", pct(ps.accessibility), "Lighthouse")}${metric("Analysierte Seiten", (raw.pages || []).length, "Website-Crawler")}</div>`;
+  if (metricsEl) metricsEl.innerHTML = `<div class="section-heading"><strong>Messwerte</strong><span class="source-badge">Automatisch geprüft</span></div><div class="metric-grid premium-metric-grid">${metric("PageSpeed Mobile", pct(performance), "Website-QA / Lighthouse")}${metric("SEO", pct(seoScore), "Website-QA / Lighthouse")}${metric("Barrierefreiheit", pct(accessibility), "Website-QA / Lighthouse")}${metric("Analysierte Seiten", pageCount, "Website-Crawler")}</div>`;
   const techEl = document.getElementById("isyTechnicalData");
   if (techEl) {
     const stack = Array.isArray(raw.techStack) ? raw.techStack : [];
     const names = [...new Set(stack.flatMap(row => [row?.name, row?.technology, row?.product, ...(row?.technologies || []), ...(row?.detectedTechnologies || [])]).map(v => typeof v === "string" ? v : v?.name || v?.technology || v?.title).filter(Boolean).map(String))].slice(0, 12);
     const pages = Array.isArray(raw.seoPages) ? raw.seoPages : [];
     const audits = Array.isArray(raw.technicalAudit) ? raw.technicalAudit : [];
-    const issues = audits.reduce((n, row) => n + Number(row?.issuesCount || row?.issues?.length || row?.errors?.length || 0), 0);
+    const issues = audits.reduce((n, row) => n + Number(row?.issuesCount || row?.issues?.length || row?.errors?.length || 0), 0) || Number(qa.seoIssueCount || 0);
     const h1 = pages.filter(p => Number(p.h1Count) > 0).length;
-    const missingH1 = pages.filter(p => Number(p.h1Count) === 0).length;
+    const qaMissingH1 = Number(String((qa.topIssues || []).find(x => /missing h1/i.test(String(x))) || "").match(/(\d+)\s*page/i)?.[1] || 0);
+    const missingH1 = pages.length ? pages.filter(p => Number(p.h1Count) === 0).length : qaMissingH1;
     const multipleH1 = pages.filter(p => Number(p.h1Count) > 1).length;
     const missingMeta = pages.filter(p => !p.metaDescription).length;
     const rows = pages.slice(0, 12).map(p => `<div class="seo-page-row"><span class="seo-page-url">${esc(displayValue(p.url, "Unbekannte Seite"))}</span><span><b>H1</b> ${esc(p.h1Count ?? 0)}</span><span><b>Title</b> ${esc(p.titleLength ?? 0)}</span><span><b>Meta</b> ${esc(p.metaDescriptionLength ?? 0)}</span></div>`).join("");
-    techEl.innerHTML = `<div class="section-heading"><strong>Technik, HTML &amp; SEO</strong><span class="source-badge">Crawler + Tech-Stack-Actor</span></div><div class="metric-grid premium-metric-grid">${metric("System / CMS", names, "Erkannte Technologien")}${metric("SEO-Audit-Seiten", audits.length)}${metric("Technische Hinweise", issues || "Keine")}${metric("H1 vorhanden", `${h1}/${pages.length}`)}${metric("H1 fehlt", missingH1)}${metric("Mehrere H1", multipleH1)}${metric("Meta Description fehlt", missingMeta)}</div>${rows ? `<div class="seo-page-list"><div class="seo-page-head"><span>Seite</span><span>H1</span><span>Title</span><span>Meta</span></div>${rows}</div>` : `<div class="data-note">Keine seitenweisen SEO-Daten verfügbar.</div>`}`;
+    const totalPages = pages.length || pageCount;
+    const h1Present = pages.length ? h1 : Math.max(0, totalPages - missingH1);
+    techEl.innerHTML = `<div class="section-heading"><strong>Technik, HTML &amp; SEO</strong><span class="source-badge">Crawler + Tech-Stack-Actor</span></div><div class="metric-grid premium-metric-grid">${metric("System / CMS", names, "Erkannte Technologien")}${metric("SEO-Audit-Seiten", audits.length || totalPages)}${metric("Technische Hinweise", issues || "Keine")}${metric("H1 vorhanden", `${h1Present}/${totalPages}`)}${metric("H1 fehlt", missingH1)}${metric("Mehrere H1", multipleH1)}${metric("Meta Description fehlt", missingMeta)}</div>${rows ? `<div class="seo-page-list"><div class="seo-page-head"><span>Seite</span><span>H1</span><span>Title</span><span>Meta</span></div>${rows}</div>` : `<div class="data-note">Keine seitenweisen SEO-Daten verfügbar; aggregierte Website-QA-Werte werden angezeigt.</div>`}`;
   }
   const googleEl = document.getElementById("isyGoogleData");
   if (googleEl) {
