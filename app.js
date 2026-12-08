@@ -225,10 +225,72 @@ function getLeadEmail(lead) {
   // Company 3 bearbeitet Kontaktdaten manuell im Dashboard.
   // Deshalb hat die manuelle E-Mail Vorrang vor automatisch gefundenen E-Mail-Feldern.
   if (usesCompany1Crm() || isViralityFilmsCompany()) {
-    return lead.email || lead.final_email || lead.findymail_email || lead.imprint_email || "";
+    return firstEmail(lead.email || lead.final_email || lead.findymail_email || lead.imprint_email);
   }
 
-  return lead.final_email || lead.findymail_email || lead.email || lead.imprint_email || "";
+  return firstEmail(lead.final_email || lead.findymail_email || lead.email || lead.imprint_email);
+}
+
+function firstEmail(value) {
+  const match = String(value || "").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
+  return match ? match[0] : "";
+}
+
+// Actor payloads occasionally contain nested objects or comma-joined fields.
+// Never leak JavaScript's "[object Object]" into the customer-facing UI.
+function displayValue(value, fallback = "Nicht erkannt") {
+  if (value == null || value === "") return fallback;
+  if (Array.isArray(value)) {
+    const values = value.map(v => displayValue(v, "")).filter(Boolean);
+    return values.length ? [...new Set(values)].join(", ") : fallback;
+  }
+  if (typeof value === "object") {
+    const candidate = value.name || value.title || value.label || value.value || value.text || value.url;
+    return candidate ? displayValue(candidate, fallback) : fallback;
+  }
+  const text = String(value).replace(/\[object Object\]/g, "").replace(/\s+/g, " ").trim();
+  return text || fallback;
+}
+
+function displayEmail(value) {
+  return firstEmail(value) || "Nicht erkannt";
+}
+
+function polishIsyAuditPanels(lead, analysis) {
+  if (!isISYMarketingCompany() || !analysis) return;
+  const raw = analysis.raw_sources || {};
+  const metric = (label, value, note = "") => `<div class="premium-metric"><span>${esc(label)}</span><strong>${esc(displayValue(value))}</strong>${note ? `<small>${esc(note)}</small>` : ""}</div>`;
+  const ps = raw.pagespeed || {};
+  const pct = value => value == null || value === "" ? "Nicht verfügbar" : `${Math.round(Number(value) * (Number(value) <= 1 ? 100 : 1))}%`;
+  const metricsEl = document.getElementById("isyAuditMetrics");
+  if (metricsEl) metricsEl.innerHTML = `<div class="section-heading"><strong>Messwerte</strong><span class="source-badge">Automatisch geprüft</span></div><div class="metric-grid premium-metric-grid">${metric("PageSpeed Mobile", pct(ps.performance), "Google Lighthouse")}${metric("SEO", pct(ps.seo), "Lighthouse")}${metric("Barrierefreiheit", pct(ps.accessibility), "Lighthouse")}${metric("Analysierte Seiten", (raw.pages || []).length, "Website-Crawler")}</div>`;
+  const techEl = document.getElementById("isyTechnicalData");
+  if (techEl) {
+    const stack = Array.isArray(raw.techStack) ? raw.techStack : [];
+    const names = [...new Set(stack.flatMap(row => [row?.name, row?.technology, row?.product, ...(row?.technologies || []), ...(row?.detectedTechnologies || [])]).map(v => typeof v === "string" ? v : v?.name || v?.technology || v?.title).filter(Boolean).map(String))].slice(0, 12);
+    const pages = Array.isArray(raw.seoPages) ? raw.seoPages : [];
+    const audits = Array.isArray(raw.technicalAudit) ? raw.technicalAudit : [];
+    const issues = audits.reduce((n, row) => n + Number(row?.issuesCount || row?.issues?.length || row?.errors?.length || 0), 0);
+    const h1 = pages.filter(p => Number(p.h1Count) > 0).length;
+    const missingH1 = pages.filter(p => Number(p.h1Count) === 0).length;
+    const multipleH1 = pages.filter(p => Number(p.h1Count) > 1).length;
+    const missingMeta = pages.filter(p => !p.metaDescription).length;
+    const rows = pages.slice(0, 12).map(p => `<div class="seo-page-row"><span class="seo-page-url">${esc(displayValue(p.url, "Unbekannte Seite"))}</span><span><b>H1</b> ${esc(p.h1Count ?? 0)}</span><span><b>Title</b> ${esc(p.titleLength ?? 0)}</span><span><b>Meta</b> ${esc(p.metaDescriptionLength ?? 0)}</span></div>`).join("");
+    techEl.innerHTML = `<div class="section-heading"><strong>Technik, HTML &amp; SEO</strong><span class="source-badge">Crawler + Tech-Stack-Actor</span></div><div class="metric-grid premium-metric-grid">${metric("System / CMS", names, "Erkannte Technologien")}${metric("SEO-Audit-Seiten", audits.length)}${metric("Technische Hinweise", issues || "Keine")}${metric("H1 vorhanden", `${h1}/${pages.length}`)}${metric("H1 fehlt", missingH1)}${metric("Mehrere H1", multipleH1)}${metric("Meta Description fehlt", missingMeta)}</div>${rows ? `<div class="seo-page-list"><div class="seo-page-head"><span>Seite</span><span>H1</span><span>Title</span><span>Meta</span></div>${rows}</div>` : `<div class="data-note">Keine seitenweisen SEO-Daten verfügbar.</div>`}`;
+  }
+  const googleEl = document.getElementById("isyGoogleData");
+  if (googleEl) {
+    const g = (Array.isArray(raw.googleMaps) && raw.googleMaps[0]) || (Array.isArray(raw.googleReviews) && raw.googleReviews[0]);
+    googleEl.innerHTML = g
+      ? `<div class="section-heading"><strong>Google / Local SEO</strong><span class="source-badge">Externe Quelle</span></div><div class="metric-grid premium-metric-grid">${metric("Unternehmen", g.title || g.name || lead.lead_name)}${metric("Bewertung", g.rating, "Google")}${metric("Anzahl Bewertungen", g.reviewsCount ?? g.reviews, "Google")}${metric("Telefon", g.phone || lead.phone)}${metric("Website", g.website || lead.website)}</div>`
+      : `<div class="section-heading"><strong>Google / Local SEO</strong><span class="source-badge source-muted">Nicht verifiziert</span></div><div class="data-note">Keine belastbaren Google-Daten aus der externen Quelle. Das ist kein Beweis, dass kein Profil existiert.</div>`;
+  }
+}
+
+function cleanCity(value) {
+  return String(value || "").replace(/\s+/g, " ")
+    .replace(/(Handelsregister|Umsatzsteuer(?:-Identifikationsnummer)?|Steuernummer|Registergericht|Amtsgericht).*$/i, "")
+    .trim();
 }
 
 function getLeadContactPerson(lead) {
@@ -3521,7 +3583,7 @@ function renderDrawer(leadId) {
 
   // Readonly Spans immer befüllen (B4S sichtbar, VF versteckt via CSS)
   setText("dAnsp", isCompany4RecruitingCompany() ? company4ContactPerson : getLeadContactPerson(lead));
-  setText("dEmail", getLeadEmail(lead) || lead.imprint_email || "–");
+  setText("dEmail", displayEmail(getLeadEmail(lead) || lead.imprint_email));
   setText("dPhone", lead.phone || "–");
 
   if (originalManagingDirector) {
@@ -3538,7 +3600,7 @@ function renderDrawer(leadId) {
     }
   }
 
-  setText("dCity", lead.city || "–");
+  setText("dCity", cleanCity(lead.city) || "Nicht erkannt");
   setText("dIndustry", lead.industry || "–");
   setHTML("dWebsite", lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener noreferrer">${esc(lead.website)}</a>` : "–");
   setText("dCrmSync", getOutreachSyncLabel(lead));
@@ -3664,7 +3726,13 @@ function renderDrawer(leadId) {
     }).map(String))].slice(0, 12);
     const auditRows = Array.isArray(raw.technicalAudit) ? raw.technicalAudit : [];
     const issueCount = auditRows.reduce((n, row) => n + Number(row?.issuesCount || row?.issues?.length || row?.errors?.length || 0), 0);
-    technicalEl.innerHTML = `<strong>Technik &amp; HTML</strong><div class="metric-grid"><span>System/CMS: <b>${esc(names.length ? names.join(", ") : "Nicht erkannt")}</b></span><span>SEO-Audit-Seiten: <b>${esc(String(auditRows.length))}</b></span><span>Technische Hinweise: <b>${esc(String(issueCount || "Keine Angabe"))}</b></span></div>`;
+    const seoPages = Array.isArray(raw.seoPages) ? raw.seoPages : [];
+    const h1Pages = seoPages.filter(p => p.h1Count > 0).length;
+    const missingH1 = seoPages.filter(p => p.h1Count === 0).length;
+    const multipleH1 = seoPages.filter(p => p.h1Count > 1).length;
+    const missingMeta = seoPages.filter(p => !p.metaDescription).length;
+    const pageRows = seoPages.slice(0, 12).map(p => `<div class="seo-page-row"><span>${esc(p.url || "")}</span><b>H1 ${esc(String(p.h1Count))}</b><b>Title ${esc(String(p.titleLength))}</b><b>Meta ${esc(String(p.metaDescriptionLength))}</b></div>`).join("");
+    technicalEl.innerHTML = `<strong>Technik, HTML &amp; SEO</strong><div class="metric-grid"><span>System/CMS: <b>${esc(names.length ? names.join(", ") : "Nicht erkannt")}</b></span><span>SEO-Audit-Seiten: <b>${esc(String(auditRows.length))}</b></span><span>Technische Hinweise: <b>${esc(String(issueCount || "Keine Angabe"))}</b></span><span>H1 vorhanden: <b>${esc(`${h1Pages}/${seoPages.length}`)}</b></span><span>H1 fehlt: <b>${esc(String(missingH1))}</b></span><span>Mehrere H1: <b>${esc(String(multipleH1))}</b></span><span>Meta Description fehlt: <b>${esc(String(missingMeta))}</b></span></div>${pageRows ? `<div class="seo-page-list">${pageRows}</div>` : ""}`;
   }
   if (googleEl && isISYMarketingCompany()) {
     const maps = Array.isArray(isyAnalysis.raw_sources?.googleMaps) ? isyAnalysis.raw_sources.googleMaps[0] : null;
@@ -3685,7 +3753,7 @@ function renderDrawer(leadId) {
     const drawerPriority = document.getElementById("drawerPriority");
     if (drawerPriority) { drawerPriority.className = `badge badge-priority badge-${grade.toLowerCase()}`; drawerPriority.textContent = gradeLabel; }
     const summaryHtml = isyAnalysis ? `<div class="isy-audit-summary">
-      <div class="isy-traffic-summary"><strong>Gesamtübersicht</strong><span class="traffic green">● ${counts.green} Gut</span><span class="traffic yellow">● ${counts.yellow} Handlungsbedarf</span><span class="traffic red">● ${counts.red} Schlecht</span><span class="traffic grade">${gradeLabel}</span></div>
+      <div class="isy-traffic-summary"><strong>Gesamtübersicht</strong><span class="traffic green">● ${counts.green} Gut</span><span class="traffic yellow">● ${counts.yellow} Handlungsbedarf</span><span class="traffic red">● ${counts.red} Schlecht</span><span class="traffic grade">${gradeLabel}</span><small class="traffic-note">Einstufung aus der Ampelverteilung; Score und Lead-Priorität werden separat ausgewiesen.</small></div>
       ${isyAnalysis.summary ? `<p><strong>Kurzfazit:</strong> ${esc(String(isyAnalysis.summary).slice(0, 650))}</p>` : ""}
       <p><strong>Verkaufsansatz:</strong> ${esc(isyAnalysis.sales_angle || "Noch keine belastbare Aussage.")}</p>
       <p><strong>Stärken:</strong> ${strengths.length ? strengths.slice(0, 5).map(x => esc(analysisBulletText(x))).join(" · ") : "Keine belegt"}</p>
@@ -3693,14 +3761,8 @@ function renderDrawer(leadId) {
       <p><strong>Offen:</strong> ${opportunities.length ? opportunities.slice(0, 4).map(x => esc(analysisBulletText(x, "Manuelle Prüfung"))).join(" · ") : "Keine weiteren Angaben"}</p>
       <p><strong>Gesamtscore:</strong> ${isyAnalysis.score == null ? "Nicht belastbar ermittelbar" : `${esc(isyAnalysis.score)} / 100`}</p>
     </div>` : "";
-    const visibleFindings = findings.filter(f => {
-      const status = String(f?.status || "").toLowerCase();
-      return status !== "unknown" || String(f?.evidence || f?.explanation || "").trim();
-    });
-    const openCount = findings.length - visibleFindings.length;
-    const openHtml = openCount > 0
-      ? `<div class="analysis-box">${openCount} weitere Kriterien sind noch nicht belastbar geprüft und bleiben zur manuellen Prüfung offen.</div>`
-      : "";
+    const visibleFindings = findings;
+    const openHtml = "";
     isyFindings.innerHTML = visibleFindings.length
       ? summaryHtml + visibleFindings.map(f => {
           const status = getFindingDisplayStatus(f);
@@ -3713,6 +3775,8 @@ function renderDrawer(leadId) {
         }).join("") + openHtml
       : '<div class="analysis-box">Noch keine Website-Auswertung vorhanden.</div>';
   }
+  // Final presentation pass: normalize actor payloads and keep the premium audit panels readable.
+  polishIsyAuditPanels(lead, isyAnalysis);
   renderK1PersonalizationPanel(lead);
 
   // CRM Tab
