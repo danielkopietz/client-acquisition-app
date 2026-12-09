@@ -3657,9 +3657,16 @@ function renderDrawer(leadId) {
   renderCompany4JobAnalysisPanel(lead);
 
   // Analyse Tab
-  const measuredPageSpeed = Number.isFinite(Number(isyAnalysisForLead.raw_sources?.pagespeed?.performance))
-    ? Math.round(Number(isyAnalysisForLead.raw_sources.pagespeed.performance) * 100)
-    : Number(lead.pagespeed_score ?? lead.mobile_score ?? 0);
+  // Website-QA/Lighthouse is the single source of truth for the score card.
+  // Older analyses only contain the legacy PageSpeed actor, so retain it as a
+  // backwards-compatible fallback.
+  const rawForScore = isyAnalysisForLead.raw_sources || {};
+  const qaForScore = Array.isArray(rawForScore.websiteQa) ? (rawForScore.websiteQa[0] || {}) : (rawForScore.websiteQa || {});
+  const measuredPageSpeed = qaForScore.performanceScore != null
+    ? Math.round(Number(qaForScore.performanceScore))
+    : Number.isFinite(Number(rawForScore.pagespeed?.performance))
+      ? Math.round(Number(rawForScore.pagespeed.performance) * 100)
+      : Number(lead.pagespeed_score ?? lead.mobile_score ?? 0);
   const ws = Math.max(0, Math.min(100, measuredPageSpeed));
   const igs = Number(lead.instagram_score || 0);
   const ads = Number(lead.ads_score || 0);
