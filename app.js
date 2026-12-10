@@ -306,15 +306,24 @@ function cleanCity(value) {
 function getLeadContactPerson(lead) {
   if (!lead) return "–";
 
+  const isPlausiblePersonName = value => {
+    const text = String(value || "").trim();
+    if (!text || text.length < 3 || text.length > 100) return false;
+    if (/\b(system(?:en)?|inhalte|inhalt|keine angabe|unbekannt|firma|unternehmen|geschäftsführung|geschäftsführer|n\/a)\b/i.test(text)) return false;
+    const parts = text.split(/\s+/).filter(Boolean);
+    return parts.length >= 2 && parts.every(part => /^[\p{L}.'-]+$/u.test(part));
+  };
+  const cleanPerson = value => isPlausiblePersonName(value) ? String(value).trim() : "";
+
   const ownerName = lead.inhaber_vorname
     ? `${lead.inhaber_vorname} ${lead.inhaber_nachname || ""}`.trim()
     : "";
 
   if (isViralityFilmsCompany()) {
-    return lead.contact_person || ownerName || lead.managing_director || "–";
+    return cleanPerson(lead.contact_person) || cleanPerson(ownerName) || cleanPerson(lead.managing_director) || "–";
   }
 
-  return ownerName || lead.contact_person || lead.managing_director || "–";
+  return cleanPerson(ownerName) || cleanPerson(lead.contact_person) || cleanPerson(lead.managing_director) || "–";
 }
 
 function getLeadDisplayStatus(lead) {
@@ -1329,6 +1338,13 @@ async function saveCallApproval(leadId) {
   const contactPerson = document.getElementById("callContactPerson")?.value.trim() || "";
   const email = document.getElementById("callEmail")?.value.trim() || "";
   const phone = document.getElementById("callPhone")?.value.trim() || "";
+  const address = document.getElementById("callAddress")?.value.trim() || "";
+  const addressMatch = address.match(/^(.*?)(?:,\s*|\s+)(\d{5})\s+(.+)$/);
+  const street = addressMatch ? addressMatch[1].trim() : address;
+  const postalCode = addressMatch ? addressMatch[2] : "";
+  const city = addressMatch ? addressMatch[3].trim() : "";
+  const industry = document.getElementById("callIndustry")?.value.trim() || "";
+  const website = document.getElementById("callWebsite")?.value.trim() || "";
   const callApproved = document.getElementById("callApproved")?.checked === true;
   const callNotes = document.getElementById("callNotes")?.value.trim() || "";
 
@@ -1350,8 +1366,14 @@ async function saveCallApproval(leadId) {
   const updates = {
     lead_name: leadName,
     contact_person: contactPerson,
+    managing_director: contactPerson,
     email,
     phone,
+    street,
+    postal_code: postalCode,
+    city,
+    industry,
+    website,
     call_approved: callApproved,
     call_notes: callNotes
   };
@@ -3528,6 +3550,9 @@ function renderDrawer(leadId) {
   const callContactPerson = document.getElementById("callContactPerson");
   const callEmail = document.getElementById("callEmail");
   const callPhone = document.getElementById("callPhone");
+  const callAddress = document.getElementById("callAddress");
+  const callIndustry = document.getElementById("callIndustry");
+  const callWebsite = document.getElementById("callWebsite");
   const callApproved = document.getElementById("callApproved");
   const callNotes = document.getElementById("callNotes");
   const callApprovalState = document.getElementById("callApprovalState");
@@ -3542,6 +3567,9 @@ function renderDrawer(leadId) {
   }
   if (callEmail) callEmail.value = getLeadEmail(lead);
   if (callPhone) callPhone.value = lead.phone || "";
+  if (callAddress) callAddress.value = [lead.street, lead.postal_code, cleanCity(lead.city)].filter(Boolean).join(", ");
+  if (callIndustry) callIndustry.value = lead.industry || "";
+  if (callWebsite) callWebsite.value = lead.website || "";
   if (callApproved) callApproved.checked = lead.call_approved === true;
   if (callNotes) callNotes.value = lead.call_notes || "";
 
@@ -3613,7 +3641,6 @@ function renderDrawer(leadId) {
   setText("dCity", cleanCity(lead.city) || "Nicht erkannt");
   setText("dIndustry", lead.industry || "–");
   setHTML("dWebsite", lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener noreferrer">${esc(lead.website)}</a>` : "–");
-  setText("dCrmSync", getOutreachSyncLabel(lead));
 
   const isyAnalysisForLead = getIsyWebsiteAnalysis(lead);
   const weaknesses = toCleanArray(lead.weakness_tags).length

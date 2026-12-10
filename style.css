@@ -1598,6 +1598,10 @@ html.company-k1-premium .sidebar-brand {
 html.company-k1-premium .brand-text h2,
 html.company-k1-premium .topbar-title,
 html.company-k1-premium .card-header h2,
+/* Editable lead fields share the same quiet, premium inline treatment. */
+.detail-row .inline-edit-field{border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text-1);font:inherit;font-weight:650;text-align:right;padding:3px 4px;width:62%;min-width:0;outline:0}
+.detail-row .inline-edit-field:focus{border-bottom-color:var(--accent);box-shadow:0 2px 0 rgba(255,92,0,.14)}
+
 html.company-k1-premium .drawer-title-row h2 {
   letter-spacing: -.035em;
 }
