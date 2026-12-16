@@ -199,8 +199,12 @@
                   <input id="leadLimitInput" type="number" value="20" min="1" max="100" />
                 </div>
               </div>
-              <!-- Zeile 2: VF-spezifische Felder – nur für Company 3 sichtbar (per JS eingeblendet) -->
+              <!-- Erweiterte Scan-Felder für Company 3, 6 und 7 (per JS eingeblendet) -->
               <div class="form-row hidden" id="vfScanExtended">
+                <div class="form-group hidden" id="company7CountyGroup">
+                  <label>Landkreis</label>
+                  <select id="company7CountyInput"></select>
+                </div>
                 <div class="form-group">
                   <label>Stadt (optional)</label>
                   <input id="vfCityInput" type="text" placeholder="z.B. Ulm, München" />

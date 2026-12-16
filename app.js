@@ -830,8 +830,9 @@ async function startScan() {
     lead_limit: leadLimit
   };
 
-  // Company 3 und Company 6 nutzen die erweiterten Scan-Parameter.
+  // Company 3, 6 und 7 nutzen die erweiterten Scan-Parameter.
   if (usesAdvancedManufacturingScan()) {
+    const county = (document.getElementById("company7CountyInput")?.value || "").trim();
     const city = (document.getElementById("vfCityInput")?.value || "").trim();
     const minEmp = parseInt(document.getElementById("vfMinEmpInput")?.value, 10) || (isViralityFilmsCompany() ? 51 : 1);
     const maxEmp = parseInt(document.getElementById("vfMaxEmpInput")?.value, 10) || (isViralityFilmsCompany() ? 200 : 100000);
@@ -844,6 +845,15 @@ async function startScan() {
     }
 
     if (city) scanBody.city = city;
+    if (isISYMarketingCompany()) {
+      if (!county) {
+        showToast("Bitte einen Landkreis auswählen.", "error");
+        btn.disabled = false;
+        statusEl.classList.add("hidden");
+        return;
+      }
+      scanBody.county = county;
+    }
     scanBody.min_employees = minEmp;
     scanBody.max_employees = maxEmp;
     scanBody.source = isViralityFilmsCompany() ? "apollo_outscraper" : "implisense_serper";
@@ -3950,23 +3960,33 @@ function injectVFScanFields() {
     "Immobilien",
     "Einzelhandel"
   ];
-  const regionOptions = [
-    "Baden-Württemberg",
-    "Bayern",
-    "Berlin",
-    "Brandenburg",
-    "Bremen",
-    "Hamburg",
-    "Hessen",
-    "Mecklenburg-Vorpommern",
-    "Niedersachsen",
-    "Nordrhein-Westfalen",
-    "Rheinland-Pfalz",
-    "Saarland",
-    "Sachsen",
-    "Sachsen-Anhalt",
-    "Schleswig-Holstein",
-    "Thüringen"
+  const regionOptions = isISYMarketingCompany()
+    ? ["Bayern", "Baden-Württemberg"]
+    : [
+      "Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg",
+      "Hessen", "Mecklenburg-Vorpommern", "Niedersachsen", "Nordrhein-Westfalen",
+      "Rheinland-Pfalz", "Saarland", "Sachsen", "Sachsen-Anhalt", "Schleswig-Holstein", "Thüringen"
+    ];
+  const countyOptions = [
+    ["Landkreis Aichach-Friedberg", "Landkreis Aichach-Friedberg", "Bayern"],
+    ["Landkreis Augsburg", "Landkreis Augsburg", "Bayern"],
+    ["Landkreis Dillingen an der Donau", "Landkreis Dillingen a.d. Donau", "Bayern"],
+    ["Landkreis Donau-Ries", "Landkreis Donau-Ries", "Bayern"],
+    ["Landkreis Günzburg", "Landkreis Günzburg", "Bayern"],
+    ["Landkreis Lindau (Bodensee)", "Landkreis Lindau (Bodensee)", "Bayern"],
+    ["Landkreis Neu-Ulm", "Landkreis Neu-Ulm", "Bayern"],
+    ["Landkreis Oberallgäu", "Landkreis Oberallgäu", "Bayern"],
+    ["Landkreis Ostallgäu", "Landkreis Ostallgäu", "Bayern"],
+    ["Landkreis Unterallgäu", "Landkreis Unterallgäu", "Bayern"],
+    ["Stadt Augsburg", "Stadt Augsburg", "Bayern"],
+    ["Stadt Kaufbeuren", "Stadt Kaufbeuren", "Bayern"],
+    ["Stadt Kempten (Allgäu)", "Stadt Kempten (Allgäu)", "Bayern"],
+    ["Stadt Memmingen", "Stadt Memmingen", "Bayern"],
+    ["Landkreis Landsberg am Lech", "Landkreis Landsberg am Lech", "Bayern"],
+    ["Landkreis Garmisch-Partenkirchen", "Landkreis Garmisch-Partenkirchen", "Bayern"],
+    ["Landkreis Weilheim-Schongau", "Landkreis Weilheim-Schongau", "Bayern"],
+    ["Stadt Ulm", "Stadt Ulm", "Baden-Württemberg"],
+    ["Landkreis Biberach", "Landkreis Biberach", "Baden-Württemberg"]
   ];
   const minEmployeeOptions = [
     [1, "ab 1"],
@@ -4009,6 +4029,21 @@ function injectVFScanFields() {
 
   const extRow = document.getElementById("vfScanExtended");
   if (extRow) extRow.classList.remove("hidden");
+
+  const countyGroup = document.getElementById("company7CountyGroup");
+  const countySelect = document.getElementById("company7CountyInput");
+  if (countyGroup && countySelect && isISYMarketingCompany()) {
+    countyGroup.classList.remove("hidden");
+    const updateCountyOptions = () => {
+      const selectedRegion = document.getElementById("regionInput")?.value || "Bayern";
+      const filtered = countyOptions.filter(([, , state]) => state === selectedRegion);
+      countySelect.innerHTML = filtered.map(([value, label]) =>
+        `<option value="${esc(value)}">${esc(label)}</option>`
+      ).join("");
+    };
+    updateCountyOptions();
+    document.getElementById("regionInput")?.addEventListener("change", updateCountyOptions);
+  }
 
   const leadLimit = document.getElementById("leadLimitInput");
   if (leadLimit) {
