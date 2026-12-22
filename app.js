@@ -558,7 +558,7 @@ function isEditingCallApprovalForm() {
     "callEmail",
     "callPhone",
     "callApproved",
-    "callNotes"
+    "callNotes", "callWebsite", "callAddress", "callIndustry", "crmNotes", "crmOwner", "crmStatus", "crmNextStep", "crmFollowUp"
   ].includes(activeId);
 }
 
@@ -626,12 +626,7 @@ async function initAuth() {
 
   } catch (err) {
     console.error("Auth0 Fehler:", err);
-    // Trotzdem App zeigen
-    showLoader(false);
-    showApp();
-    setupUI();
-    bindEvents();
-    showToast("Login fehlgeschlagen – bitte Seite neu laden.", "error");
+    ceUnavailable("Anmeldung fehlgeschlagen. Bitte erneut anmelden.");
   }
 }
 
@@ -659,12 +654,8 @@ async function initApp() {
     }, 500);
 
   } catch (err) {
-    console.error("App init Fehler:", err);
-    showLoader(false);
-    showApp();
-    setupUI();
-    bindEvents();
-    showToast("Fehler beim Laden der Daten.", "error");
+    console.error("App init Fehler:",err);
+    ceUnavailable("Der Kundenbereich konnte nicht geladen werden. Bitte erneut versuchen.");
   }
 }
 
@@ -728,11 +719,16 @@ async function webhookRequest(path, body) {
 async function loadCompanyData() {
   try {
     const data = await apiRequest("/companies");
-    companyData = Array.isArray(data) ? data[0] : data;
+    const account = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
+    if (!Number(account?.id) || (companyData && Number(account.id) !== getCurrentCompanyId())) {
+      throw new Error("Kein eindeutiger Kundenbereich");
+    }
+    companyData = account;
     applyCompanyBranding();
     syncK1UploadUi();
   } catch (err) {
     console.warn("Company-Daten konnten nicht geladen werden:", err);
+    throw err;
   }
 }
 
@@ -748,6 +744,7 @@ async function loadStats() {
 }
 
 async function loadLeads(page = 1) {
+  const request = ++ceLoadSequence;
   try {
     // company_id immer mitschicken wenn vorhanden
     const cid = companyData?.id;
@@ -760,7 +757,15 @@ async function loadLeads(page = 1) {
         : 500;
     console.log("loadLeads company_id:", cid, "archive:", activeArchiveMode);
     const data = await apiRequest(`/leads?page=${page}&limit=${leadLimit}${archiveParam}${companyParam}`);
-    leads = Array.isArray(data) ? data : (data.leads || data.data || []);
+    if (request !== ceLoadSequence) return;
+    const items = Array.isArray(data) ? data : (data?.leads || data?.data);
+    if (!Array.isArray(items) || items.some(l=>l.company_id!=null && Number(l.company_id)!==getCurrentCompanyId())) {
+      throw new Error("Unerwartete Lead-Daten");
+    }
+    leads = items;
+    ceById("ceWarning").hidden = true;
+    setText("statusText","API verbunden");
+    ceById("statusDot").classList.remove("ce-error");
     selectedAnalysisLeadIds = selectedAnalysisLeadIds.filter(id => {
       const lead = leads.find(l => Number(l.id) === Number(id));
       return lead && isLeadSelectableForBulkActions(lead);
@@ -772,7 +777,12 @@ async function loadLeads(page = 1) {
       renderDrawer(selectedLeadId);
     }
   } catch (err) {
-    console.error("Leads laden:", err);
+    if(request!==ceLoadSequence)return;
+    console.error("Leads laden:",err);
+    ceById("ceWarning").hidden=false;
+    setText("ceWarning","Die Lead-Liste konnte nicht geladen werden. Bitte die Seite neu laden.");
+    setText("statusText","Ladefehler");
+    ceById("statusDot").classList.add("ce-error");
     leads = [];
     renderAll();
   }
@@ -1584,7 +1594,12 @@ async function saveCrmData(leadId) {
 
     // Nur den vom Server bestätigten Stand lokal übernehmen.
     const idx = leads.findIndex(l => Number(l.id) === Number(leadId));
-    if (idx >= 0) leads[idx] = { ...leads[idx], ...updates, ...savedLead };
+    if (!savedLead || Number(savedLead.id) !== Number(leadId)) throw new Error("Keine Speicherbestätigung vom Server.");
+    if (idx >= 0) leads[idx] = {
+      ...leads[idx], ...updates, ...savedLead,
+      crm_follow_up: savedLead.follow_up ?? null, crm_next_step:savedLead.next_step ?? "",
+      crm_owner:savedLead.owner ?? "", crm_reminded_at:null, crm_snoozed_until:null
+    };
 
     // Timeline-Eintrag
     addTimelineEntry(leadId, "CRM gespeichert", `Status: ${updates.crm_status || updates.status}`);
@@ -1669,9 +1684,7 @@ function applyCompanyBranding() {
   const primaryColor = isISYMarketingCompany()
     ? (companyData.primary_color || "#0757b8")
     : companyData.primary_color;
-  const secondaryColor = isISYMarketingCompany()
-    ? "#0757b8"
-    : companyData.secondary_color;
+  const secondaryColor = companyData.secondary_color || (isISYMarketingCompany() ? "#0757b8" : "");
   if (primaryColor) document.documentElement.style.setProperty("--accent", primaryColor);
   if (secondaryColor) document.documentElement.style.setProperty("--accent-2", secondaryColor);
 
@@ -1682,6 +1695,7 @@ function applyCompanyBranding() {
   }
 
   applyTenantCopy();
+  ceBrand();
 }
 
 function setClosestLabelText(valueId, text) {
@@ -1875,52 +1889,6 @@ function ensureArchiveControls() {
     await loadLeads();
     await loadStats();
   });
-}
-
-function renderTopLeads() {
-  const container = document.getElementById("topLeadsPreview");
-  const topLeads = [...getK1ScopedLeads()]
-    .sort((a, b) => {
-      if (isCompany4RecruitingCompany()) {
-        return (getJobsCount(b) - getJobsCount(a)) || (Number(b.id || 0) - Number(a.id || 0));
-      }
-      return (b.opportunity_score || 0) - (a.opportunity_score || 0);
-    })
-    .slice(0, 6);
-
-  if (!topLeads.length) {
-    container.innerHTML = '<div class="empty-state">Noch keine Leads vorhanden. Starte einen Scan.</div>';
-    return;
-  }
-
-  if (isCompany4RecruitingCompany()) {
-    container.innerHTML = topLeads.map(l => `
-      <div class="lead-mini-card" onclick="openDrawer(${l.id})">
-        <div class="lmc-name">${esc(l.lead_name)}</div>
-        <div class="lmc-meta">${esc(l.region || l.city || "")}</div>
-        <div class="lmc-score">${getJobsCount(l)} aktive Stelle${getJobsCount(l) === 1 ? "" : "n"}</div>
-        <div class="lmc-badges">
-          ${statusBadge(getLeadDisplayStatus(l))}
-          ${l.channel ? `<span class="badge badge-new" style="font-size:10px">${esc(formatCampaignChannelLabel(l.channel))}</span>` : ""}
-          ${getLeadVideoUrl(l) ? '<span class="badge badge-video" style="font-size:10px">Video</span>' : ""}
-        </div>
-      </div>
-    `).join("");
-    return;
-  }
-
-  container.innerHTML = topLeads.map(l => `
-    <div class="lead-mini-card" onclick="openDrawer(${l.id})">
-      <div class="lmc-name">${esc(l.lead_name)}</div>
-      <div class="lmc-meta">${esc(l.city || "")}${l.industry ? ` · ${esc(l.industry)}` : ""}</div>
-      <div class="lmc-score">${l.opportunity_score || 0}% Sales Potential</div>
-      <div class="lmc-badges">
-        ${priorityBadge(l.priority)}
-        ${l.ads_found === false ? '<span class="badge badge-new" style="font-size:10px">Keine Ads</span>' : ""}
-        ${l.video_status === "completed" ? '<span class="badge badge-video" style="font-size:10px">Video ✓</span>' : ""}
-      </div>
-    </div>
-  `).join("");
 }
 
 function renderScans() {
@@ -2391,7 +2359,7 @@ function renderK1CampaignCockpit() {
   const startBtn = document.getElementById("k1StartCampaignBtn");
   if (startBtn) {
     startBtn.disabled = selectedCount === 0 || isStartingSelectedAnalysis;
-    startBtn.textContent = selectedCount ? `${selectedCount} Leads analysieren` : "Leads unter Chancen auswaehlen";
+    startBtn.textContent = selectedCount ? `${selectedCount} Leads analysieren` : "Leads auswählen";
   }
   summary.innerHTML = [
     k1InsightCard("Ausgewählt", selectedCount, "Leads für den nächsten WF02 Lauf"),
@@ -3013,13 +2981,15 @@ async function handleCrmReminder(action) {
   if (!activeCrmReminder) return;
   const reminder = activeCrmReminder;
   try {
-    await apiRequest(`/leads/${reminder.id}/reminder-ack`, {
+    const ack = await apiRequest(`/leads/${reminder.id}/reminder-ack`, {
       method: "POST",
       body: JSON.stringify({ action })
     });
     document.getElementById("crmReminderModal")?.classList.add("hidden");
     hideK1CrmReminderToast();
     activeCrmReminder = null;
+    const matched=leads.find(l=>Number(l.id)===Number(reminder.id));
+    if (matched && ack) { Object.assign(matched,ack);renderTopLeads(); }
     if (action === "open") openDrawer(reminder.id);
     window.setTimeout(checkDueCrmReminders, 500);
   } catch (err) {
@@ -3110,6 +3080,8 @@ function renderPipeline() {
       };
 
   const scopedLeads = getK1ScopedLeads();
+  const sub = document.querySelector("#pipelineView .card-sub");
+  if (sub) sub.textContent = usesSalesCrm ? "Verschiebe Leads zwischen den Phasen oder öffne die Liste." : "Öffne einen Lead, um den nächsten Schritt zu planen.";
   board.innerHTML = columns.map(col => {
     const colLeads = scopedLeads.filter(l => getLeadPipelineStatus(l) === col);
     const dropAttributes = usesSalesCrm
@@ -3127,6 +3099,7 @@ function renderPipeline() {
                onclick="openDrawer(${l.id})">
             <div class="pipeline-card-name">${esc(l.lead_name)}</div>
             <div class="pipeline-card-meta">${l.opportunity_score || 0}% · ${esc(l.city || "")}</div>
+            <div class="ce-next">${esc(ceNext(l)||"Kein nächster Schritt")}${ceDue(l)&&!l.crm_reminded_at?" · "+esc(ceWhen(ceDue(l))):""}</div>
           </div>
         `).join("")}
       </div>
@@ -3267,8 +3240,10 @@ function buildLeadTimelineEvents(lead) {
 // DRAWER
 // ─────────────────────────────────────────────────────────────
 function openDrawer(leadId) {
-  selectedLeadId = leadId;
-  renderDrawer(leadId);
+  const found=leads.find(l=>Number(l.id)===Number(leadId));
+  if(!found){showToast("Lead in dieser Ansicht nicht verfügbar. Bitte Liste oder Archiv prüfen.","error");return;}
+  selectedLeadId = found.id;
+  renderDrawer(selectedLeadId);
   document.getElementById("detailDrawer").classList.remove("hidden");
   document.getElementById("drawerOverlay").classList.remove("hidden");
   setDrawerTab("overview");
@@ -3833,6 +3808,7 @@ function renderDrawer(leadId) {
   polishIsyAuditPanels(lead, isyAnalysis);
   renderK1PersonalizationPanel(lead);
 
+  ceOpenCall(lead);
   // CRM Tab
   configureCrmStatusOptions(lead);
   document.getElementById("crmNotes").value = lead.notes || "";
@@ -3877,6 +3853,8 @@ function addTimelineEntry(leadId, title, desc) {
 }
 
 function setDrawerTab(tab) {
+  const body=document.querySelector("#detailDrawer .drawer-body");
+  if(body) body.scrollTop=0;
   document.querySelectorAll(".drawer-tab").forEach(t => t.classList.toggle("active", t.dataset.tab === tab));
   document.querySelectorAll(".tab-panel").forEach(p => {
     const panelId = `tab-${tab}`;
@@ -4069,6 +4047,8 @@ function injectVFScanFields() {
 }
 
 function bindEvents() {
+  ceBind();
+  setText("topbarTitle",ceTitle("dashboard"));
   // Scan
   document.getElementById("startScanBtn")?.addEventListener("click", startScan);
   document.getElementById("refreshScansBtn")?.addEventListener("click", async () => { await loadScans(); showToast("Scans aktualisiert."); });
@@ -4191,16 +4171,20 @@ function bindEvents() {
 }
 
 function switchView(view) {
+  const panel=document.getElementById(view+"View");
+  if(view!=="tasks")ceTaskFilter="all";
+  if (!panel || panel.classList.contains("hidden")) return;
+  document.getElementById("sidebar").classList.remove("open");
+  if (view === "tasks") ceRenderTasks();
+  if (view === "dashboard") renderTopLeads();
+  if (view === "pipeline") cePipelineMode(ceMode);
+  if (view === "research") ceById("ceNew").hidden = true;
+  else ceById("ceNew").hidden = false;
+  window.scrollTo(0,0);
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   document.querySelectorAll(".view-section").forEach(s => s.classList.toggle("active", s.id === `${view}View`));
 
-  const titles = {
-    dashboard: "Dashboard", opportunities: "Chancen",
-    pipeline: "Pipeline", dataQuality: "Datenqualität",
-    campaigns: "Kampagnen", icp: "ICP Lernen",
-    scans: "Scans", reports: "Reports"
-  };
-  setText("topbarTitle", titles[view] || "Dashboard");
+  setText("topbarTitle",ceTitle(view));
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -4354,4 +4338,231 @@ window.toggleAllVisibleAnalysisLeads = toggleAllVisibleAnalysisLeads;
 // ─────────────────────────────────────────────────────────────
 // START
 // ─────────────────────────────────────────────────────────────
+// CRM workspace. All data comes from the signed-in tenant and the current lead scope.
+const ceById = id => document.getElementById(id);
+let ceTaskFilter = "all";
+let ceMode = "board";
+let ceLoadSequence = 0;
+const ceTaskLabels = { all:"Alle", late:"Überfällig", today:"Heute", future:"Geplant", open:"Ohne Datum" };
+
+function ceFirstName() {
+  const name = currentUser?.given_name || currentUser?.name || "";
+  return name && !name.includes("@") ? name.trim().split(/\s+/)[0] : "";
+}
+function ceTitle(view) {
+  const title = document.querySelector('.nav-btn[data-view="' + view + '"]')?.title || "Dashboard";
+  if (view !== 'dashboard') return title;
+  const name = ceFirstName();
+  return name ? "Willkommen zurück, " + name : "Willkommen zurück";
+}
+function ceBrand() {
+  const sideLogo = ceById("sidebarLogo");
+  const fallback = ceById("loaderLogo");
+  ceById("userChip").title=currentUser?.email||"Konto";
+  const mono = ceById("ceMonogram");
+  const name = companyData?.company_name || "Workspace";
+  mono.textContent = name.slice(0,2).toUpperCase();
+  sideLogo.alt = name;
+  if(companyData.logo_url && sideLogo.complete && sideLogo.naturalWidth)sideLogo.hidden=false;
+  sideLogo.onerror = () => { sideLogo.hidden = true; mono.hidden = false; };
+  sideLogo.onload = () => { sideLogo.hidden = false; mono.hidden = true; };
+  if (!companyData.logo_url && isKopietzCompany()) {
+    sideLogo.src = fallback.src;
+    sideLogo.classList.add("ce-original");
+  } else if (!companyData.logo_url || (sideLogo.complete && !sideLogo.naturalWidth)) {
+    sideLogo.hidden = true; mono.hidden = false;
+  }
+  if (companyData.favicon_url) {
+    const link = document.querySelector('link[rel="icon"]') || document.createElement("link");
+    link.rel="icon"; link.href=companyData.favicon_url;
+    if (!link.parentNode) document.head.appendChild(link);
+  }
+  if (isISYMarketingCompany()) {
+    document.querySelector('[data-tab="call"]').textContent="Kontakt";
+    setText('ceCallJump','Kontaktdaten bearbeiten');
+  }
+  const shade=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  if (/^#[0-9a-f]{6}$/i.test(shade)) {
+    const [r,g,b]=shade.slice(1).match(/../g).map(h=>parseInt(h,16));
+    document.documentElement.style.setProperty("--ce-on",.299*r+.587*g+.114*b>165?"#1b1b1b":"#fff");
+  }
+  const team=companyData.features?.ai_team;
+  const nav=document.querySelector('[data-view="team"]');
+  const booking = typeof team?.booking_url === "string" ? team.booking_url : "";
+  if (/^https:\/\//i.test(booking)) {
+    document.querySelectorAll('#teamView a').forEach(el=>{el.href=booking;});
+  }
+  const hideTeam = team === false || team?.enabled === false;
+  nav.classList.toggle('hidden',hideTeam);
+  nav.previousElementSibling.classList.toggle('hidden',hideTeam);
+  ceById("teamView").classList.toggle("hidden", hideTeam);
+}
+function ceDue(lead) {
+  const raw=lead.crm_snoozed_until || lead.follow_up || lead.crm_follow_up;
+  if (!raw) return null;
+  const d=new Date(raw);
+  return Number.isNaN(+d) ? null : d;
+}
+function ceNext(lead) {
+  return String(lead.next_step ?? lead.crm_next_step ?? "").trim();
+}
+function ceTask(lead, now=new Date()) {
+  const due=ceDue(lead), text=ceNext(lead);
+  if (lead.crm_reminded_at || (!due && !text)) return null;
+  const kind=!due ? "open" : due < now ? "late" :
+    due.toDateString()===now.toDateString() ? "today" : "future";
+  return {lead,due,kind,text:text||"Wiedervorlage"};
+}
+function ceTasks(scoped) {
+  const now=new Date();
+  return scoped.map(l=>ceTask(l,now)).filter(Boolean)
+    .sort((a,b)=>(a.due?.getTime()??Infinity)-(b.due?.getTime()??Infinity));
+}
+function ceWhen(d) {
+  return d ? d.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"}) : "Ohne Datum";
+}
+function ceList(items,mode) {
+  if (!items.length) return '<div class="empty-state">'+(mode==="tasks"?"Keine Aufgaben in dieser Ansicht.":"Keine Leads in dieser Ansicht.")+'</div>';
+  const tasks=mode==="tasks", jobs=isCompany4RecruitingCompany();
+  return `<table><thead><tr><th>Unternehmen</th><th>${tasks?"Verantwortlich":"Ansprechpartner"}</th><th>${tasks?"Wiedervorlage":jobs?"Stellen":"Potenzial"}</th><th>${mode==="pipe"?"Phase":"Status"}</th><th>Nächster Schritt</th></tr></thead><tbody>`+
+    items.map(l=>{
+      const due=ceDue(l), contact=jobs?getCompany4ContactPerson(l):getLeadContactPerson(l);
+      const initials=String(l.lead_name||"–").trim().slice(0,2).toUpperCase();
+      const score=Number(l.opportunity_score);
+      const step=ceNext(l)||(due?"Wiedervorlage":"–");
+      return `<tr data-ce-id="${Number(l.id)}" data-ce-target="${tasks?"crm":"overview"}">
+      <td><button class="ce-company"><span>${esc(initials)}</span><b>${esc(l.lead_name||"Unternehmen")}<small>${esc([l.city||l.region,l.industry].filter(Boolean).join(" · "))}</small></b></button></td>
+      <td>${esc(tasks?(l.owner||l.crm_owner||"–"):contact)}</td>
+      <td>${tasks?esc(ceWhen(due)):jobs?String(Number(getJobsCount(l))||0):l.opportunity_score!=null&&Number.isFinite(score)?`<span class="ce-score">${score} % <meter min="0" max="100" value="${score}"></meter></span>`:"–"}</td>
+      <td>${mode==="pipe"?esc(formatStatusLabel(getLeadPipelineStatus(l))):statusBadge(getLeadDisplayStatus(l))}</td>
+      <td>${!tasks&&due&&!l.crm_reminded_at?`<small class="${due<new Date()?'ce-late':''}">${esc(ceWhen(due))}</small>`:""}${esc(step)}</td></tr>`;
+    }).join("")+"</tbody></table>";
+}
+function ceRenderTasks(tasks=ceTasks(getK1ScopedLeads())) {
+  const count=tasks.filter(x=>["late","today"].includes(x.kind)).length;
+  setText('ceDueCount',count);ceById("ceDueCount").hidden=!count;
+  ceById("ceBell").classList.toggle("ce-has-due",count>0);
+  setHTML("ceTaskTabs", Object.entries(ceTaskLabels).map(([k,label])=>{
+    const n=k==="all"?tasks.length:tasks.filter(x=>x.kind===k).length;
+    return `<button type="button" aria-pressed="${ceTaskFilter===k}" data-ce-task="${k}">${label} <span>${n}</span></button>`;
+  }).join(""));
+  setHTML('ceTaskList',ceList(tasks.filter(x=>ceTaskFilter==="all"||x.kind===ceTaskFilter).map(x=>x.lead),"tasks"));
+}
+function ceTrend(scoped=getK1ScopedLeads()) {
+  const days=Number(ceById("cePeriod").value)||30;
+  const points=Array.from({length:days},(_,i)=>{const d=new Date();d.setDate(d.getDate()-days+1+i);return {date:d,count:0};});
+  const byDay=new Map(points.map(p=>[p.date.toDateString(),p]));
+  scoped.forEach(l=>{if(!l.created_at)return;const p=byDay.get(new Date(l.created_at).toDateString());if(p)p.count++;});
+  const total=points.reduce((s,p)=>s+p.count,0);
+  setText("ceTotal",total.toLocaleString("de-DE"));
+  const label=p=>p.date.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"});
+  setHTML("ceTicks",[0,.25,.5,.75,1].map(f=>"<span>"+label(points[Math.round(f*(days-1))])+"</span>").join(""));
+  if(!total){setHTML("cePlot",'<div class="ce-muted">Keine neuen Leads im Zeitraum.</div>');return;}
+  const max=Math.max(...points.map(p=>p.count));
+  const coords=points.map((p,i)=>[500*i/(days-1),143-p.count*134/max]);
+  const path=coords.map(([x,y],i)=>i?`C${(coords[i-1][0]+x)/2} ${coords[i-1][1]} ${(coords[i-1][0]+x)/2} ${y} ${x} ${y}`:`M${x} ${y}`).join(" ");
+  setHTML("cePlot",`<svg role="img" aria-label="${total} neue Leads in ${days} Tagen" viewBox="0 0 500 145" preserveAspectRatio="none">
+  <defs><linearGradient id="ceFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="1" stop-color="currentColor" stop-opacity=".015"/></linearGradient></defs>
+  ${[1,36,72,108,144].map(y=>`<path d="M0 ${y}H500" stroke="#e9e6e1" stroke-dasharray="4 4"/>`).join("")}
+  <path d="${path} L500 145 H0Z" fill="url(#ceFade)"/><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+  ${points.map((p,i)=>`<rect x="${coords[i][0]-250/(days-1)}" width="${500/(days-1)}" height="145" fill="transparent"><title>${label(p)} · ${p.count} Leads</title></rect>`).join("")}</svg>`);
+}
+function renderTopLeads() {
+  const scoped=getK1ScopedLeads(),tasks=ceTasks(scoped),jobs=isCompany4RecruitingCompany();
+  const top=[...scoped].sort((a,b)=>jobs?(getJobsCount(b)-getJobsCount(a)||Number(b.id)-Number(a.id)):(Number(b.opportunity_score||0)-Number(a.opportunity_score||0)));
+  const hot=top.filter(l=>jobs?l.jobs_found===true||getJobsCount(l)>0:l.priority==="A");
+  setText("ceDate",new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}));
+  setText("ceTopTitle",jobs?"Top-Job-Signale":"Top-Chancen");
+  setText("ceBasis",`Basis: ${scoped.length.toLocaleString("de-DE")} geladene Leads · ${activeArchiveMode?"Archiv":"Aktive Leads"} · Verlauf nach Erstellungsdatum`);
+  const scope=[activeArchiveMode?"Archiv aktiv":"",activeK1LeadListKey?formatK1LeadListLabel(activeK1LeadListKey):""].filter(Boolean);
+  ceById("ceScope").hidden=!scope.length;
+  setText("ceScope",scope.join(" · ")+" — Auswahl unter Leads ändern");
+  const groups=["late","today","future"].map(k=>tasks.filter(t=>t.kind===k).map(t=>t.lead));groups.push(hot);
+  groups.forEach((ls,i)=>{
+    setText("ceLabel"+i,["Überfällige Aufgaben","Heute fällig","Geplante Wiedervorlagen",jobs?"Job-Signale":"A-Chancen"][i]);
+    setText("ceHint"+i,ls.slice(0,3).map(l=>l.lead_name).filter(Boolean).join(" · ")||["Nichts überfällig","Keine weiteren Termine","Keine späteren Termine","Keine Treffer"][i]);
+    setText("ceNum"+i,ls.length);
+  });
+  setHTML("topLeadsPreview",ceList(top.slice(0,6),"top"));
+  ceRenderTasks(tasks);ceTrend(scoped);
+  if(ceMode==="list")setHTML("cePipelineList",ceList(scoped,"pipe"));
+}
+function ceOpenCall(l) {
+  const number=String(l.phone||"").trim(),digits=number.replace(/[^0-9+]/g,"");
+  const contact=isCompany4RecruitingCompany()?getCompany4ContactPerson(l):getLeadContactPerson(l);
+  const values = [["Ansprechpartner",contact],["Standort",[l.street,l.postal_code,l.city].filter(Boolean).join(" ")],["E-Mail",getLeadEmail(l)],["Telefon",l.phone],["Branche",l.industry],["Website",l.website]];
+  setHTML("ceDetails",values.map(([k,v])=>"<div><span>"+k+"</span>"+esc(v||"–")+"</div>").join(""));
+  setHTML("ceCallInfo",`<h3>${esc(contact)}</h3><p>${digits?`<a href="tel:${digits}">${esc(number)}</a>`:"Keine Telefonnummer hinterlegt"}</p><p>${esc(getLeadEmail(l)||"")}</p>`);
+}
+function cePipelineMode(mode) {
+  ceMode=mode;
+  ceById('pipelineBoard').hidden=mode!=="board";
+  ceById('cePipelineList').hidden=mode!=="list";
+  document.querySelectorAll('[data-ce-mode]').forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.ceMode===mode)));
+  if(mode==="list")setHTML('cePipelineList',ceList(getK1ScopedLeads(),"pipe"));
+}
+function ceFind() {
+  switchView('opportunities');
+  ceById('searchInput').focus();
+}
+function ceBind() {
+  const root=document.documentElement;
+  const sidebar=ceById('sidebar');
+  const fold=ceById('ceFold');
+  fold.addEventListener('click',()=>fold.setAttribute('aria-expanded',String(!root.classList.toggle('ce-folded'))));
+  ceById('ceShade').addEventListener('click',()=>sidebar.classList.remove('open'));
+  ceById("cePeriod").addEventListener("change",()=>ceTrend());
+  ceById("ceFind").addEventListener("click",ceFind);
+  ceById("userChip").addEventListener("click",ceAccount);
+  ceById("userChip").addEventListener("keydown",event=>{
+    if(event.key==="Enter"||event.key===" "){event.preventDefault();ceAccount();}
+  });
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){closeDrawer();sidebar.classList.remove("open");}
+    if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"&&!selectedLeadId){event.preventDefault();ceFind();}
+  });
+  document.addEventListener("click",event=>{
+    const el=event.target.closest("[data-ce-id],[data-ce-go],[data-ce-group],[data-ce-mode],[data-ce-task],[data-ce-tab]");
+    if(!el)return;
+    const d=el.dataset;
+    if(d.ceGo){if(d.ceGo==="tasks")ceTaskFilter="all";switchView(d.ceGo);}
+    if(d.ceMode)cePipelineMode(d.ceMode);
+    if(d.ceTask){ceTaskFilter=d.ceTask;ceRenderTasks();}
+    if(d.ceTab)setDrawerTab(d.ceTab);
+    if(d.ceId){
+      const lead=leads.find(l=>Number(l.id)===Number(d.ceId));
+      if(!lead)return;
+      openDrawer(lead.id);setDrawerTab(d.ceTarget);
+    }
+    if(d.ceGroup!==undefined){
+      if(d.ceGroup==="3"){
+        switchView("opportunities");
+        for(const id of ["searchInput","priorityFilter","statusFilter"])ceById(id).value="";
+        document.querySelector(isCompany4RecruitingCompany()?'[data-filter="no-ads"]':'[data-filter="a-only"]').click();
+      }else{
+        ceTaskFilter=["late","today","future"][Number(d.ceGroup)];
+        switchView("tasks");
+      }
+    }
+  });
+  window.setInterval(()=>{if(!document.hidden&&companyData?.id)renderTopLeads();},60000);
+}
+function ceAccount() {
+  const values = [["Unternehmen",companyData.company_name],["Angemeldet als",currentUser?.email],
+    ["Tarif",companyData.plan],["Verfügbare Credits",String(getCreditsRemaining())],
+    ["Primärfarbe",companyData.primary_color],["Sekundärfarbe",companyData.secondary_color]];
+  setHTML("ceAccountFields",values.filter(([,v])=>v).map(([k,v])=>"<div><span>"+k+"</span><b>"+esc(v)+"</b></div>").join(""));
+  ceById("ceAccount").showModal();
+}
+function ceUnavailable(message) {
+  showLoader(true);
+  ceById("authLoader").innerHTML='<div class="auth-loader-inner"><p class="loader-text"></p><button class="btn btn-primary" type="button">Erneut versuchen</button></div>';
+  ceById("authLoader").querySelector("p").textContent=message;
+  ceById("authLoader").querySelector("button").onclick=()=>window.location.reload();
+}
+
+
+
+
+
 initAuth();

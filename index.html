@@ -1,22 +1,22 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="ce-crm">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Client Acquisition OS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&amp;family=Syne:wght@600;700;800&amp;display=swap" rel="stylesheet">
   <script src="https://cdn.auth0.com/js/auth0-spa-js/2.0/auth0-spa-js.production.js"></script>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=crm-20261222" />
 </head>
-<body>
+<body class="ce-ui">
 
   <!-- AUTH LOADING -->
   <div id="authLoader" class="auth-loader">
     <div class="auth-loader-inner">
       <div class="loader-logo">
-        <img id="loaderLogo" src="assets/Kopietz-logo.png" alt="Logo" />
+        <img id="loaderLogo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAYAAADL1t+KAAAAtGVYSWZJSSoACAAAAAYAEgEDAAEAAAABAAAAGgEFAAEAAABWAAAAGwEFAAEAAABeAAAAKAEDAAEAAAACAAAAEwIDAAEAAAABAAAAaYcEAAEAAABmAAAAAAAAAGAAAAABAAAAYAAAAAEAAAAGAACQBwAEAAAAMDIxMAGRBwAEAAAAAQIDAACgBwAEAAAAMDEwMAGgAwABAAAA//8AAAKgBAABAAAA9AEAAAOgBAABAAAA9AEAAAAAAAAA4cNEAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAFw2lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLyc+CjxyZGY6UkRGIHhtbG5zOnJkZj0naHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyc+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczpBdHRyaWI9J2h0dHA6Ly9ucy5hdHRyaWJ1dGlvbi5jb20vYWRzLzEuMC8nPgogIDxBdHRyaWI6QWRzPgogICA8cmRmOlNlcT4KICAgIDxyZGY6bGkgcmRmOnBhcnNlVHlwZT0nUmVzb3VyY2UnPgogICAgIDxBdHRyaWI6Q3JlYXRlZD4yMDI2LTAzLTEwPC9BdHRyaWI6Q3JlYXRlZD4KICAgICA8QXR0cmliOkRhdGE+eyZxdW90O2RvYyZxdW90OzomcXVvdDtEQUdnM09sejhMZyZxdW90OywmcXVvdDt1c2VyJnF1b3Q7OiZxdW90O1VBRXdiNUk3QnVFJnF1b3Q7LCZxdW90O2JyYW5kJnF1b3Q7OiZxdW90O0JBRXdiM2FBdVlVJnF1b3Q7LCZxdW90O3RlbXBsYXRlJnF1b3Q7OiZxdW90O0NyZW1lZmFyYmVuIHVuZCBCcmF1biBSZXN0YXVyYW50IExvZ28mcXVvdDt9PC9BdHRyaWI6RGF0YT4KICAgICA8QXR0cmliOkV4dElkPjU2ZGI5Zjg4LTA2ZGUtNDk3Yi1iZDc4LWY3ODViOWE1Nzk3NjwvQXR0cmliOkV4dElkPgogICAgIDxBdHRyaWI6RmJJZD41MjUyNjU5MTQxNzk1ODA8L0F0dHJpYjpGYklkPgogICAgIDxBdHRyaWI6VG91Y2hUeXBlPjI8L0F0dHJpYjpUb3VjaFR5cGU+CiAgICA8L3JkZjpsaT4KICAgPC9yZGY6U2VxPgogIDwvQXR0cmliOkFkcz4KIDwvcmRmOkRlc2NyaXB0aW9uPgoKIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PScnCiAgeG1sbnM6ZGM9J2h0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvJz4KICA8ZGM6dGl0bGU+CiAgIDxyZGY6QWx0PgogICAgPHJkZjpsaSB4bWw6bGFuZz0neC1kZWZhdWx0Jz5Lb3BpZXR6IExvZ28gbGFlbmdsaWNoIHNjaHdhcnogLSAyPC9yZGY6bGk+CiAgIDwvcmRmOkFsdD4KICA8L2RjOnRpdGxlPgogPC9yZGY6RGVzY3JpcHRpb24+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nPgogIDxwZGY6QXV0aG9yPlNhcmFoIEo8L3BkZjpBdXRob3I+CiA8L3JkZjpEZXNjcmlwdGlvbj4KCiA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0nJwogIHhtbG5zOnhtcD0naHR0cDovL25zLmFkb2JlLmNvbS94YXAvMS4wLyc+CiAgPHhtcDpDcmVhdG9yVG9vbD5DYW52YSBkb2M9REFHZzNPbHo4TGcgdXNlcj1VQUV3YjVJN0J1RSBicmFuZD1CQUV3YjNhQXVZVSB0ZW1wbGF0ZT1DcmVtZWZhcmJlbiB1bmQgQnJhdW4gUmVzdGF1cmFudCBMb2dvPC94bXA6Q3JlYXRvclRvb2w+CiA8L3JkZjpEZXNjcmlwdGlvbj4KPC9yZGY6UkRGPgo8L3g6eG1wbWV0YT4KPD94cGFja2V0IGVuZD0ncic/PtiQEHUAACAASURBVHic7d0JvCRXXS/wQ1hlFRTEECSEkJm5c5NhMyIY4YHgQ4jig0Bm+k6IARMVlUVWcQnrw8cim6CogIIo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" alt="Logo" />
       </div>
       <div class="loader-spinner"></div>
       <p class="loader-text">Authentifizierung läuft…</p>
@@ -28,48 +28,31 @@
 
     <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-brand">
-        <img id="sidebarLogo" src="assets/Kopietz-logo.png" alt="Logo" class="sidebar-logo" />
+      <div class="sidebar-brand"><span id="ceMonogram" hidden></span>
+        <img id="sidebarLogo" hidden alt="Logo" class="sidebar-logo" />
         <div class="brand-text">
           <h2 id="sidebarCompanyName">Agentur</h2>
           <span class="brand-plan" id="sidebarPlan">scale</span>
         </div>
       </div>
 
-      <nav class="sidebar-nav">
-        <button class="nav-btn active" data-view="dashboard">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-          Dashboard
-        </button>
-        <button class="nav-btn" data-view="opportunities">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          Chancen
-        </button>
-        <button class="nav-btn" data-view="pipeline">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-          Pipeline
-        </button>
-        <button class="nav-btn k1-only hidden" data-view="dataQuality">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12l2 2 4-4"/><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/></svg>
-          Datenqualität
-        </button>
-        <button class="nav-btn k1-only hidden" data-view="campaigns">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11v2a4 4 0 0 0 4 4h1"/><path d="M20 12h-8"/><path d="M16 8l4 4-4 4"/><path d="M8 7h1a4 4 0 0 1 4 4v1"/></svg>
-          Kampagnen
-        </button>
-        <button class="nav-btn k1-only hidden" data-view="icp">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><path d="M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M19.07 4.93l-2.83 2.83M7.76 16.24l-2.83 2.83"/></svg>
-          ICP Lernen
-        </button>
-        <button class="nav-btn" data-view="scans">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3z"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>
-          Scans
-        </button>
-        <button class="nav-btn" data-view="reports">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          Reports
-        </button>
-      </nav>
+<button class="ce-fold" id="ceFold" aria-expanded="true" aria-controls="sidebar" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m11 6-6 6 6 6m8-12-6 6 6 6"/></svg><span>Einklappen</span></button>
+<nav class="sidebar-nav" aria-label="Hauptnavigation">
+<h3>Workspace</h3>
+<button type="button" class="nav-btn active" data-view="dashboard" title="Dashboard" aria-label="Dashboard"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span>Dashboard</span></button>
+<button type="button" class="nav-btn " data-view="opportunities" title="Leads" aria-label="Leads"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M15 21v-2q0-5-6.5-5T2 19v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3q6 4 0 8M18 14q4 1 4 6"/></svg><span>Leads</span></button>
+<button type="button" class="nav-btn " data-view="pipeline" title="Pipeline" aria-label="Pipeline"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1M8 7v7M12 7v10M16 7v4"/></svg><span>Pipeline</span></button>
+<button type="button" class="nav-btn " data-view="tasks" title="Aufgaben" aria-label="Aufgaben"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12v7q0 2-2 2H5q-2 0-2-2V6q0-2 2-2h10M8 11l4 4L22 4"/></svg><span>Aufgaben</span><span class="ce-count" id="ceDueCount" hidden></span></button>
+<h3>Akquise &amp; Analyse</h3>
+<button type="button" class="nav-btn " data-view="research" title="Lead-Recherche" aria-label="Lead-Recherche"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5"/></svg><span>Lead-Recherche</span></button>
+<button type="button" class="nav-btn " data-view="scans" title="Scans" aria-label="Scans"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Scans</span></button>
+<button type="button" class="nav-btn  k1-only hidden" data-view="campaigns" title="Kampagnen" aria-label="Kampagnen"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h6l11-5v16L9 15H3zM9 9v6M5 15l1 5h4l-2-5"/></svg><span>Kampagnen</span></button>
+<button type="button" class="nav-btn  k1-only hidden" data-view="dataQuality" title="Datenqualität" aria-label="Datenqualität"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2q4 3 9 3v6q-1 8-9 11Q4 19 3 11V5q5 0 9-3M8.5 11.5l2.5 2.5 5-5"/></svg><span>Datenqualität</span></button>
+<button type="button" class="nav-btn  k1-only hidden" data-view="icp" title="ICP Lernen" aria-label="ICP Lernen"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l6-6V3l3-1-1 3 2 1-4 1"/></svg><span>ICP Lernen</span></button>
+<button type="button" class="nav-btn " data-view="reports" title="Auswertung" aria-label="Auswertung"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3v17h17M9 15v-4M14 15V5M19 15V8"/></svg><span>Auswertung</span></button>
+<h3>Erweiterungen</h3>
+<button type="button" class="nav-btn " data-view="team" title="KI-Mitarbeiter" aria-label="KI-Mitarbeiter"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9M19 2v6m-3-3h6"/></svg><span>KI-Mitarbeiter</span></button>
+</nav>
 
       <div class="sidebar-bottom">
         <div class="credits-card">
@@ -85,10 +68,10 @@
 
         <div class="sidebar-status" id="sidebarStatus">
           <span class="status-dot" id="statusDot"></span>
-          <span id="statusText">API verbunden</span>
+          <span id="statusText">Verbindung wird geprüft</span>
         </div>
 
-        <button class="logout-btn" id="logoutBtn">
+        <button aria-label="Abmelden" title="Abmelden" class="logout-btn" id="logoutBtn">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           Abmelden
         </button>
@@ -96,12 +79,12 @@
     </aside>
 
     <!-- MAIN -->
-    <main class="main">
+    <button id="ceShade" aria-label="Menü schließen" type="button"></button><main class="main">
 
       <!-- TOPBAR -->
       <header class="topbar">
         <div class="topbar-left">
-          <button class="menu-toggle" id="menuToggle">
+          <button class="menu-toggle" id="menuToggle" aria-label="Menü öffnen">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <div>
@@ -110,6 +93,9 @@
           </div>
         </div>
         <div class="topbar-right">
+<button type="button" id="ceNew" class="btn btn-primary" data-ce-go="research" aria-label="Neue Recherche"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg><span>Neue Recherche</span></button>
+<button type="button" class="ce-tool" id="ceFind" aria-label="Leads suchen" title="Leads suchen (Strg + K)"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5"/></svg></button>
+<button type="button" class="ce-tool" id="ceBell" data-ce-go="tasks" title="Wiedervorlagen" aria-label="Wiedervorlagen"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 17q2-3 2-8a6 6 0 0 1 12 0q0 5 2 8zM10 20q2 3 4 0M12 2v1"/></svg></button>
           <div class="topbar-stat">
             <span class="ts-label">Leads gesamt</span>
             <span class="ts-value" id="topbarLeads">–</span>
@@ -118,65 +104,44 @@
             <span class="ts-label">A-Chancen</span>
             <span class="ts-value accent" id="topbarALeads">–</span>
           </div>
-          <div class="user-chip" id="userChip">
+          <div class="user-chip" id="userChip" role="button" tabindex="0" aria-label="Konto und Einstellungen">
             <div class="user-avatar" id="userAvatar">K</div>
             <span id="userEmail">–</span>
           </div>
         </div>
       </header>
+<div id="ceWarning" role="alert" hidden></div>
 
       <!-- ─── DASHBOARD VIEW ─── -->
       <section id="dashboardView" class="view-section active">
 
-        <!-- STATS ROW -->
-        <div class="stats-row">
-          <div class="stat-card accent-card">
-            <div class="stat-icon">🏢</div>
-            <div>
-              <h3 id="statLeads">–</h3>
-              <p>Leads gesamt</p>
+<div id="ceScope" class="ce-scope" hidden></div>
+<div class="ce-cockpit">
+  <section><div class="ce-caption"><h2>Heute</h2><span id="ceDate"></span></div>
+    <div class="ce-today"><button class="ce-today-row" data-ce-group="0"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 9v4l3 1M3 6l4-4M17 2l4 4M7 20l-1 2M17 20l1 2"/></svg></span><span class="ce-line"><b id="ceLabel0"></b><small id="ceHint0"></small></span><b id="ceNum0" class="ce-count"></b><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><button class="ce-today-row" data-ce-group="1"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12v7q0 2-2 2H5q-2 0-2-2V6q0-2 2-2h10M8 11l4 4L22 4"/></svg></span><span class="ce-line"><b id="ceLabel1"></b><small id="ceHint1"></small></span><b id="ceNum1" class="ce-count"></b><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><button class="ce-today-row" data-ce-group="2"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2"/></svg></span><span class="ce-line"><b id="ceLabel2"></b><small id="ceHint2"></small></span><b id="ceNum2" class="ce-count"></b><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button><button class="ce-today-row" data-ce-group="3"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 3 6.5 7 1-5 5 1.3 7L12 18l-6.3 3.5L7 14.5l-5-5 7-1z"/></svg></span><span class="ce-line"><b id="ceLabel3"></b><small id="ceHint3"></small></span><b id="ceNum3" class="ce-count"></b><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button></div>
+  </section>
+  <section><div class="ce-caption"><h2>Lead-Entwicklung</h2><button data-ce-go="reports">Zur Auswertung</button></div>
+    <div class="ce-trend"><div class="ce-between"><div><strong id="ceTotal">–</strong><small>Neue Leads im Zeitraum</small></div>
+     <select id="cePeriod" aria-label="Zeitraum für den Lead-Verlauf"><option value="7">Letzte 7 Tage</option><option value="30" selected>Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option></select></div>
+     <div id="cePlot"></div><div class="ce-between" id="ceTicks"></div>
+    </div>
+  </section>
+</div>
+<section><div class="ce-caption"><h2 id="ceTopTitle">Top-Chancen</h2><button data-ce-go="opportunities">Alle Leads</button></div>
+<div id="topLeadsPreview" class="ce-table"></div></section>
+<p class="ce-muted" id="ceBasis"></p>
+          <!-- AKTIVITÄTS-FEED -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Aktivität</h2>
+            </div>
+            <div id="activityFeed" class="activity-list">
+              <div class="empty-state">Noch keine Aktivitäten.</div>
             </div>
           </div>
-          <div class="stat-card">
-            <div class="stat-icon">👤</div>
-            <div>
-              <h3 id="statASP">–</h3>
-              <p>ASP gefunden</p>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">📧</div>
-            <div>
-              <h3 id="statEmail">–</h3>
-              <p>E-Mail gefunden</p>
-            </div>
-          </div>
-          <div class="stat-card highlight-card">
-            <div class="stat-icon">⭐</div>
-            <div>
-              <h3 id="statALeads">–</h3>
-              <p>A-Chancen</p>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">📊</div>
-            <div>
-              <h3 id="statAvgScore">–</h3>
-              <p>Ø Sales Potential</p>
-            </div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-icon">🎬</div>
-            <div>
-              <h3 id="statVideos">–</h3>
-              <p>Videos generiert</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- MAIN GRID -->
-        <div class="dashboard-grid">
-
+</section>
+<section id="researchView" class="view-section">
+<div class="ce-research">
           <!-- SCAN STARTEN -->
           <div class="card scan-card">
             <div class="card-header">
@@ -267,35 +232,22 @@
             </div>
           </div>
 
-          <!-- TOP LEADS -->
-          <div class="card card-wide">
-            <div class="card-header">
-              <h2>Top Chancen</h2>
-              <button class="btn btn-ghost btn-sm" onclick="switchView('opportunities')">Alle anzeigen →</button>
-            </div>
-            <div id="topLeadsPreview" class="top-leads-grid">
-              <div class="empty-state">Noch keine Leads vorhanden. Starte einen Scan.</div>
-            </div>
-          </div>
-
-          <!-- AKTIVITÄTS-FEED -->
-          <div class="card">
-            <div class="card-header">
-              <h2>Aktivität</h2>
-            </div>
-            <div id="activityFeed" class="activity-list">
-              <div class="empty-state">Noch keine Aktivitäten.</div>
-            </div>
-          </div>
-
-        </div>
-      </section>
-
+</div></section>
+<section id="tasksView" class="view-section">
+<div class="ce-caption"><h2>Aufgaben &amp; Wiedervorlagen</h2><button data-ce-go="opportunities">Lead öffnen und Aufgabe planen</button></div>
+<div id="ceTaskTabs" class="ce-tabs"></div>
+<div id="ceTaskList" class="ce-table"></div>
+<p class="ce-muted">Aufgaben stammen aus „Nächster Schritt“ und dem Follow-up im CRM des Leads. Bereits bestätigte Erinnerungen werden ausgeblendet.</p>
+</section>
+<section id="teamView" class="view-section">
+<div class="ce-caption"><h2>KI-Mitarbeiter für dein Team</h2></div>
+<div class="ce-team"><article class="card"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM2 5l10 8L22 5"/></svg></span><h2>Sophia</h2><b>Executive Assistant</b><p>Sortiert das Postfach und bereitet Termine und Tagesbriefings vor.</p><a class="btn btn-primary" href="https://tidycal.com/dkopietz/prozessanalyse" target="_blank" rel="noopener noreferrer">Kennenlerngespräch buchen</a></article><article class="card"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l6-6V3l3-1-1 3 2 1-4 1"/></svg></span><h2>Leon</h2><b>Sales Assistant</b><p>Bereitet Gespräche vor, entwirft Follow-ups und unterstützt die CRM-Pflege.</p><a class="btn btn-primary" href="https://tidycal.com/dkopietz/prozessanalyse" target="_blank" rel="noopener noreferrer">Kennenlerngespräch buchen</a></article><article class="card"><span class="ce-tile"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h6l11-5v16L9 15H3zM9 9v6M5 15l1 5h4l-2-5"/></svg></span><h2>Emma</h2><b>Social Media Managerin</b><p>Recherchiert Themen und erstellt Beitragsentwürfe für die Freigabe.</p><a class="btn btn-primary" href="https://tidycal.com/dkopietz/prozessanalyse" target="_blank" rel="noopener noreferrer">Kennenlerngespräch buchen</a></article></div><p class="ce-muted">Optionale Erweiterungen. Einrichtung und Preise werden im Gespräch abgestimmt.</p>
+</section>
       <!-- ─── CHANCEN VIEW ─── -->
       <section id="opportunitiesView" class="view-section">
         <div class="card">
           <div class="card-header">
-            <h2>Chancen Übersicht</h2>
+            <h2>Leads</h2>
             <p class="card-sub">Alle analysierten Leads mit Scoring und Kontaktdaten.</p>
           </div>
 
@@ -381,9 +333,9 @@
         <div class="card">
           <div class="card-header">
             <h2>Pipeline</h2>
-            <p class="card-sub">Drag &amp; Drop – verschiebe Leads zwischen den Phasen.</p>
+            <p class="card-sub">Öffne einen Lead, um den nächsten Schritt zu planen.</p>
           </div>
-          <div id="pipelineBoard" class="pipeline-board"></div>
+          <div class="ce-tabs" id="ceSwitch"><button data-ce-mode="board" aria-pressed="true"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 3h16q1 0 1 1v16q0 1-1 1H4q-1 0-1-1V4q0-1 1-1M8 7v7M12 7v10M16 7v4"/></svg>Board</button><button data-ce-mode="list" aria-pressed="false"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/></svg>Liste</button></div><div id="cePipelineList" class="ce-table" hidden></div><div id="pipelineBoard" class="pipeline-board"></div>
         </div>
       </section>
 
@@ -412,7 +364,7 @@
         <div class="card">
           <div class="card-header">
             <h2>Kampagnen-Cockpit</h2>
-            <p class="card-sub">Starte WF02 weiter automatisch, aber gruppiere Runs nach Zielgruppe und Angebot.</p>
+            <p class="card-sub">Gruppiere Analysen nach Zielgruppe und Angebot.</p>
           </div>
           <div class="k1-campaign-launch">
             <div class="form-row">
@@ -429,9 +381,9 @@
                 <input id="k1CampaignOfferInput" type="text" value="Demo Call für KI Acquisition Client System" />
               </div>
             </div>
-            <div class="k1-campaign-note">Die Auswahl unter Chancen bleibt der Startpunkt. Diese Felder werden beim Button „Leads analysieren” an WF02 mitgegeben.</div>
+            <div class="k1-campaign-note">Wähle die Unternehmen unter „Leads“ aus. Die Angaben werden beim Start der Analyse übernommen.</div>
           </div>
-          <button class="btn-primary" id="k1StartCampaignBtn" type="button">Ausgewaehlte Leads analysieren</button>
+          <button class="btn-primary" id="k1StartCampaignBtn" type="button">Ausgewählte Leads analysieren</button>
           <div id="k1CampaignSummary" class="k1-insight-grid"></div>
           <h3 class="k1-section-title">Aktuelle Kampagnenläufe</h3>
           <div id="k1CampaignList" class="k1-insight-list"></div>
@@ -472,6 +424,52 @@
 
       <!-- ─── REPORTS VIEW ─── -->
       <section id="reportsView" class="view-section">
+                <!-- STATS ROW -->
+        <div class="stats-row">
+          <div class="stat-card accent-card">
+            <div class="stat-icon">🏢</div>
+            <div>
+              <h3 id="statLeads">–</h3>
+              <p>Leads gesamt</p>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">👤</div>
+            <div>
+              <h3 id="statASP">–</h3>
+              <p>ASP gefunden</p>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📧</div>
+            <div>
+              <h3 id="statEmail">–</h3>
+              <p>E-Mail gefunden</p>
+            </div>
+          </div>
+          <div class="stat-card highlight-card">
+            <div class="stat-icon">⭐</div>
+            <div>
+              <h3 id="statALeads">–</h3>
+              <p>A-Chancen</p>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">📊</div>
+            <div>
+              <h3 id="statAvgScore">–</h3>
+              <p>Ø Sales Potential</p>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon">🎬</div>
+            <div>
+              <h3 id="statVideos">–</h3>
+              <p>Videos generiert</p>
+            </div>
+          </div>
+        </div>
+
         <div class="reports-grid">
           <div class="card">
             <div class="card-header"><h2>Zusammenfassung</h2></div>
@@ -504,11 +502,11 @@
 
   <!-- ─── LEAD DETAIL DRAWER ─── -->
   <div id="drawerOverlay" class="drawer-overlay hidden"></div>
-  <div id="detailDrawer" class="detail-drawer hidden">
+  <div id="detailDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" class="detail-drawer hidden">
     <div class="drawer-header">
       <div class="drawer-title-row">
         <div>
-          <p class="eyebrow">OPPORTUNITY DETAIL</p>
+          <p class="eyebrow">UNTERNEHMEN</p>
           <h2 id="drawerTitle">–</h2>
           <div class="drawer-badges">
             <span class="badge badge-priority" id="drawerPriority">B</span>
@@ -516,14 +514,15 @@
             <span class="badge badge-score" id="drawerScore">0%</span>
           </div>
         </div>
-        <button class="close-btn" id="closeDrawerBtn">✕</button>
+        <button class="close-btn" id="closeDrawerBtn" aria-label="Schließen">✕</button>
       </div>
 
       <div class="drawer-tabs">
-        <button class="drawer-tab active" data-tab="overview">Übersicht</button>
+        <button class="drawer-tab active" data-tab="overview">Vorbereitung</button>
         <button class="drawer-tab" data-tab="analyse">Analyse</button>
-        <button class="drawer-tab" data-tab="crm">CRM</button>
-        <button class="drawer-tab" data-tab="timeline">Timeline</button>
+        <button class="drawer-tab" data-tab="call">Anruf</button>
+        <button class="drawer-tab" data-tab="crm">Nachbereitung · CRM</button>
+        <button class="drawer-tab" data-tab="timeline">Historie</button>
       </div>
     </div>
 
@@ -532,7 +531,33 @@
       <!-- OVERVIEW TAB -->
       <div class="tab-panel active" id="tab-overview">
 
-        <!-- STAMMDATEN mit inline Freigabe -->
+        <div id="ceDetails" class="ce-details"></div>
+<button class="btn btn-ghost" data-ce-tab="call" id="ceCallJump">Kontakt &amp; Anruf</button>
+        <div class="detail-section">
+          <h4>Gesprächsanlässe</h4>
+          <div id="dWeaknessTags" class="tag-cloud"></div>
+        </div>
+
+        <div class="detail-section">
+          <h4>Empfohlene Services</h4>
+          <div id="dServiceTags" class="tag-cloud"></div>
+        </div>
+
+        <div class="detail-section">
+          <h4>Empfohlener Pitch</h4>
+          <div id="dPitch" class="pitch-box">–</div>
+        </div>
+
+        <div class="detail-section">
+          <h4>Empfohlener Kanal</h4>
+          <div id="dChannel" class="channel-box">–</div>
+        </div>
+      </div>
+
+      <!-- ANALYSE TAB -->
+      
+<div class="tab-panel hidden" id="tab-call"><div id="ceCallInfo"></div>
+<!-- STAMMDATEN mit inline Freigabe -->
         <input type="hidden" id="callCompanyName" />
         <div class="detail-grid">
           <!-- Ansprechpartner: für alle Sales-Companies editierbar -->
@@ -570,7 +595,8 @@
           </div>
         </div>
 
-        <!-- TELEFONISCHE FREIGABE — nur für VF (company_id=3), per JS eingeblendet -->
+        
+<!-- TELEFONISCHE FREIGABE — nur für VF (company_id=3), per JS eingeblendet -->
         <div id="vfCallApprovalSection" class="detail-section hidden" style="margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:10px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
             <span style="font-size:10px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:var(--muted)">TELEFONISCHE FREIGABE</span>
@@ -590,29 +616,9 @@
           <div id="disqualifyState" class="hidden" style="margin-top:8px;padding:6px 10px;background:#fee2e2;border-radius:6px;font-size:12px;color:#b91c1c;font-weight:600;">❌ Als „Kein Interesse" markiert</div>
         </div>
 
-        <div class="detail-section">
-          <h4>Warum ist der Lead kaufbar?</h4>
-          <div id="dWeaknessTags" class="tag-cloud"></div>
-        </div>
-
-        <div class="detail-section">
-          <h4>Empfohlene Services</h4>
-          <div id="dServiceTags" class="tag-cloud"></div>
-        </div>
-
-        <div class="detail-section">
-          <h4>Empfohlener Pitch</h4>
-          <div id="dPitch" class="pitch-box">–</div>
-        </div>
-
-        <div class="detail-section">
-          <h4>Empfohlener Kanal</h4>
-          <div id="dChannel" class="channel-box">–</div>
-        </div>
-      </div>
-
-      <!-- ANALYSE TAB -->
-      <div class="tab-panel hidden" id="tab-analyse">
+        
+</div>
+<div class="tab-panel hidden" id="tab-analyse">
         <div class="score-grid">
           <div class="score-item">
             <span class="score-label">Website Score</span>
@@ -708,7 +714,7 @@
             <input type="text" id="crmNextStep" placeholder="z.B. Anruf am Montag" />
           </div>
           <div class="form-group">
-            <label>Follow-up Datum & Uhrzeit</label>
+            <label>Follow-up Datum &amp; Uhrzeit</label>
             <input type="datetime-local" id="crmFollowUp" />
           </div>
           <div class="form-group">
@@ -749,6 +755,10 @@
     <span id="toastText"></span>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=crm-20261222"></script>
+<dialog id="ceAccount" aria-labelledby="ceAccountTitle">
+  <div class="ce-between"><h2 id="ceAccountTitle">Konto &amp; Einstellungen</h2><form method="dialog"><button class="ce-tool" aria-label="Schließen"><svg class="ce-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></form></div>
+  <div id="ceAccountFields"></div><p class="ce-muted">Logo, Farben und Funktionen werden über das Unternehmenskonto verwaltet.</p>
+</dialog>
 </body>
 </html>
